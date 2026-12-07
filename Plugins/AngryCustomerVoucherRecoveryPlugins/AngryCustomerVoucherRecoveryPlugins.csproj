@@ -95,6 +95,12 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+ feature/taneem
+    <Compile Include="obj\Debug\.NETFramework,Version=v4.8.AssemblyAttributes.cs" />
+    <Compile Include="obj\Release\.NETFramework,Version=v4.8.AssemblyAttributes.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+
+ dev
     <Compile Include="ComplaintStateMachine.cs" />
     <Compile Include="Complaint\ComplaintCreatePlugin.cs" />
     <Compile Include="Complaint\ComplaintEventGuard.cs" />

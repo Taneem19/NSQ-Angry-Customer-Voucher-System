@@ -9,7 +9,7 @@ namespace Thsn.Plugins.Complaint
     // Stage: PreOperation (20)
     public class ComplaintCreatePlugin : PluginBase
     {
-        private const string Table = "thsn_complaint";
+        private const string Table = "thsn_complaints";
         private const int PreOperation = 20;
 
         // Draft Status Reason
