@@ -10,7 +10,7 @@ namespace Thsn.Plugins.Complaint
     // TDD 4.2.2 row 1 (C17), 4.1; BRD CM-01, AU-02.
     public class ComplaintCreatePlugin : PluginBase
     {
-        private const string Table = "thsn_complaint";
+        private const string Table = "thsn_complaints";
         private const int PreOperation = 20;
         private const int StatusDraft = 1;   
 
