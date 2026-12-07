@@ -23,3 +23,134 @@ function validateComplaintDate(executionContext) {
       .clearNotification("FutureDate");
   }
 }
+
+// =====================================================================
+// Covers: C1 mandatory fields on submit (CM-02), C3 blocking on Submit,
+// and the Submit command.
+// =====================================================================
+var thsn = thsn || {};
+thsn.complaint = thsn.complaint || {};
+ 
+(function () {
+    "use strict";
+ 
+    
+    var INCIDENT = { DELAY: 642870000, CANCELLATION: 642870001 };                                  
+    var STATUS = { DRAFT: 1, SUBMITTED: 642870001, UNDER_REVIEW: 642870001, INFO_REQUESTED: 642870003 };   
+ 
+    // ---- Fields required on every submit (BRD 5.1). label = text shown to the user. ----
+    var ALWAYS_REQUIRED = [
+        { name: "thsn_customerid",       label: "Customer" },
+        { name: "thsn_incidenttype",     label: "Incident Type" },
+        { name: "thsn_issuesummary",     label: "Issue Summary" },
+        { name: "thsn_description",      label: "Description" },
+        { name: "thsn_complaintdate",    label: "Complaint Date" },
+        { name: "thsn_channel",          label: "Channel" },
+        { name: "thsn_bookingreference", label: "Booking Reference" },
+        { name: "thsn_flightnumber",     label: "Flight Number" }
+    ];
+    // Needed only for one incident type each.
+    var DELAY_FIELD  = { name: "thsn_delayhours",      label: "Delay Duration (hours)" };
+    var CANCEL_FIELD = { name: "thsn_alternateflight", label: "Alternate Flight Offered Within 24 Hours" };
+ 
+    var SUMMARY_ID = "thsn_c1_summary";   // id of the form-level message
+    var FIELD_ID_PREFIX = "thsn_c1_";     // id prefix of the field-level messages
+ 
+    // True when a value is really missing. 0 is a valid Delay Duration, so no "!value" tests.
+    function isEmpty(value) {
+        return value === null || value === undefined ||
+               (typeof value === "string" && value.trim() === "");
+    }
+ 
+    // True when the date is after today. Works on a copy, so the field value is not changed.
+    function isFutureDate(value) {
+        if (isEmpty(value)) { return false; }
+        var date = new Date(value.getTime());
+        date.setHours(0, 0, 0, 0);
+        var today = new Date();
+        today.setHours(0, 0, 0, 0);
+        return date > today;
+    }
+ 
+    // ---------------------------------------------------------------
+    // C1 (+ C3 on submit): returns true when the complaint may be submitted.
+    // Called only by onSubmit.
+    // ---------------------------------------------------------------
+    thsn.complaint.validateSubmit = function (formContext) {
+        // 1. Remove old messages so the user never sees stale errors.
+        ALWAYS_REQUIRED.concat([DELAY_FIELD, CANCEL_FIELD]).forEach(function (f) {
+            var control = formContext.getControl(f.name);
+            if (control) { control.clearNotification(FIELD_ID_PREFIX + f.name); }
+        });
+        formContext.ui.clearFormNotification(SUMMARY_ID);
+ 
+        // 2. Build the list of fields needed for this incident type.
+        var required = ALWAYS_REQUIRED.slice();
+        var type = formContext.getAttribute("thsn_incidenttype").getValue();
+        if (type === INCIDENT.DELAY)        { required.push(DELAY_FIELD); }
+        if (type === INCIDENT.CANCELLATION) { required.push(CANCEL_FIELD); }
+ 
+        // 3. Find the missing ones and mark each field.
+        var missing = [];
+        required.forEach(function (f) {
+            var attribute = formContext.getAttribute(f.name);
+            if (attribute && isEmpty(attribute.getValue())) {
+                missing.push(f.label);
+                var control = formContext.getControl(f.name);
+                if (control) {
+                    control.setNotification(f.label + " is required to submit.", FIELD_ID_PREFIX + f.name);
+                }
+            }
+        });
+ 
+        // 4. A future Complaint Date also blocks Submit.
+        var futureDate = isFutureDate(formContext.getAttribute("thsn_complaintdate").getValue());
+        if (futureDate) {
+            // reuse her function so the field shows her message
+            validateComplaintDate({ getFormContext: function () { return formContext; } });
+        }
+ 
+        // 5. One summary message, then block.
+        if (missing.length > 0 || futureDate) {
+            var text = [];
+            if (missing.length > 0) {
+                text.push("Please complete the required fields before submitting: " + missing.join(", ") + ".");
+            }
+            if (futureDate) { text.push("Complaint Date cannot be in the future."); }
+            formContext.ui.setFormNotification(text.join(" "), "ERROR", SUMMARY_ID);
+            return false;
+        }
+        return true;
+    };
+ 
+    // ---------------------------------------------------------------
+    // Submit command (command bar, parameter: PrimaryControl).
+    // Draft -> Submitted, Info Requested -> Under Review (C19).
+    // The state machine plugin (C7) still allows or refuses the move.
+    // ---------------------------------------------------------------
+    thsn.complaint.onSubmit = function (primaryControl) {
+        var formContext = primaryControl;
+ 
+        // New record: save first (the create plugin forces Draft), then submit.
+        if (!formContext.data.entity.getId()) {
+            formContext.data.save().then(function () {
+                if (formContext.data.entity.getId()) { thsn.complaint.onSubmit(formContext); }
+            });
+            return;
+        }
+ 
+        if (!thsn.complaint.validateSubmit(formContext)) { return; }  
+        var status = formContext.getAttribute("statuscode");
+        var current = status.getValue();
+        if (current !== STATUS.DRAFT && current !== STATUS.INFO_REQUESTED) {
+            formContext.ui.setFormNotification(
+                "This complaint can no longer be submitted from its current status.", "ERROR", SUMMARY_ID);
+            return;
+        }
+ 
+        status.setValue(current === STATUS.INFO_REQUESTED ? STATUS.UNDER_REVIEW : STATUS.SUBMITTED);
+        status.setSubmitMode("always");       
+        formContext.data.save();               
+    };
+})();
+ 
