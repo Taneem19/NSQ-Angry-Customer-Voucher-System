@@ -1,3 +1,4 @@
+//Implemented validation for Complaint Date cannot be in the future - CM-02,5.1
 function validateComplaintDate(executionContext) {
   var formContext = executionContext.getFormContext();
 
