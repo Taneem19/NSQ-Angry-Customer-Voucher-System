@@ -1,45 +1,113 @@
 ﻿using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
-using System.Security.Policy;
-using System.ServiceModel;
+using System;
 using Thsn.Plugins.Common;
 
 namespace Thsn.Plugins.Complaint
 {
-    // Create of thsn_complaint, PreOperation (20), synchronous.
-    // TDD 4.2.2 row 1 (C17), 4.1; BRD CM-01, AU-02.
+    // Create of thsn_complaint
+    // Stage: PreOperation (20)
     public class ComplaintCreatePlugin : PluginBase
     {
         private const string Table = "thsn_complaints";
         private const int PreOperation = 20;
-        private const int StatusDraft = 1;   
+
+        // Draft Status Reason
+        private const int StatusDraft = 1;
 
         protected override void Run()
         {
-            if (!IsStep("Create", Table, PreOperation) || Target == null) return;
+            // Verify correct plugin step
+            if (!IsStep("Create", Table, PreOperation))
+            {
+                Tracing.Trace("Invalid plugin step.");
+                return;
+            }
 
-            // Draft guard
+            if (Target == null)
+            {
+                Tracing.Trace("Target is null.");
+                return;
+            }
+
+            Tracing.Trace("ComplaintCreatePlugin started.");
+
+            // Set Draft Status
             Target["statecode"] = new OptionSetValue(0);
             Target["statuscode"] = new OptionSetValue(StatusDraft);
 
-            // Requested By
-            Target["thsn_requestedby"] = new EntityReference("systemuser", Context.InitiatingUserId);
+            Tracing.Trace("Draft status applied.");
 
-            // Customer Tier copied from the Contact
-            Target.Attributes.Remove("thsn_customertier");
-            var customer = Target.GetAttributeValue<EntityReference>("thsn_customerid");
-            if (customer == null || customer.LogicalName != "contact") return;
+            // Populate Requested By
+            Target["thsn_requestedby"] =
+                new EntityReference(
+                    "systemuser",
+                    Context.InitiatingUserId);
+
+            Tracing.Trace("Requested By populated.");
+
+            // Remove manually entered Customer Tier
+            if (Target.Contains("thsn_customertier"))
+            {
+                Target.Attributes.Remove("thsn_customertier");
+                Tracing.Trace("Existing Customer Tier removed.");
+            }
+
+            // Get Customer lookup
+            EntityReference customer =
+                Target.GetAttributeValue<EntityReference>(
+                    "thsn_customerid");
+
+            if (customer == null)
+            {
+                Tracing.Trace("Customer lookup is empty.");
+                return;
+            }
+
+            if (customer.LogicalName != "contact")
+            {
+                Tracing.Trace(
+                    $"Invalid customer entity: {customer.LogicalName}");
+                return;
+            }
 
             try
             {
-                var contact = SystemService.Retrieve("contact", customer.Id, new ColumnSet("thsn_customertier"));
-                var tier = contact.GetAttributeValue<OptionSetValue>("thsn_customertier");
-                if (tier != null) Target["thsn_customertier"] = tier;
+                Tracing.Trace(
+                    $"Retrieving Contact: {customer.Id}");
+
+                Entity contact =
+                    SystemService.Retrieve(
+                        "contact",
+                        customer.Id,
+                        new ColumnSet("thsn_customertier"));
+
+                OptionSetValue tier =
+                    contact.GetAttributeValue<OptionSetValue>(
+                        "thsn_customertier");
+
+                if (tier != null)
+                {
+                    Target["thsn_customertier"] = tier;
+
+                    Tracing.Trace(
+                        $"Customer Tier copied successfully. Value: {tier.Value}");
+                }
+                else
+                {
+                    Tracing.Trace(
+                        "Customer Tier not found on Contact.");
+                }
             }
-            catch (FaultException<OrganizationServiceFault>)
+            catch (Exception ex)
             {
-                Tracing.Trace("Contact {0} not found; tier left empty.", customer.Id);
+                Tracing.Trace(
+                    $"Error retrieving Contact. Message: {ex.Message}");
+
+                // Do not block complaint creation
             }
+
+            Tracing.Trace("ComplaintCreatePlugin completed.");
         }
     }
 }
