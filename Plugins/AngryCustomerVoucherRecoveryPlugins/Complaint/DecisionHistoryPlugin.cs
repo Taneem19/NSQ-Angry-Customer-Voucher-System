@@ -1,24 +1,25 @@
-﻿using Microsoft.Xrm.Sdk;
+﻿using AngryCustomerVoucherRecoveryPlugins.Shared;
+using Microsoft.Xrm.Sdk;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
-namespace AngryCustomerVoucherRecoveryPlugins.Voucher
+namespace AngryCustomerVoucherRecoveryPlugins.Complaint
 {
     public class DecisionHistoryPlugin : IPlugin
     {
-        private const int Reject = 1100;
-        private const int SendBack = 1110;
+        private const int RejectDecision = 100000001;
+        private const int SendBackDecision = 100000002;
+
+        private const int RejectedEventType = 100000002;
+        private const int SentBackEventType = 100000003;
 
         public void Execute(IServiceProvider serviceProvider)
         {
             IPluginExecutionContext context =
-                (IPluginExecutionContext)serviceProvider.GetService(typeof(IPluginExecutionContext));
+                (IPluginExecutionContext)serviceProvider.GetService(
+                    typeof(IPluginExecutionContext));
 
-            if (!(context.InputParameters.Contains("Target") &&
-                  context.InputParameters["Target"] is Entity target))
+            if (!context.InputParameters.Contains("Target") ||
+                !(context.InputParameters["Target"] is Entity target))
             {
                 return;
             }
@@ -30,18 +31,25 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
 
             Entity preImage = context.PreEntityImages["PreImage"];
 
-            OptionSetValue decision =
+            OptionSetValue newDecision =
                 target.GetAttributeValue<OptionSetValue>("thsn_decision");
 
-            if (decision == null)
+            if (newDecision == null)
             {
                 return;
             }
+
             OptionSetValue oldDecision =
-            preImage.GetAttributeValue<OptionSetValue>("thsn_decision");
+                preImage.GetAttributeValue<OptionSetValue>("thsn_decision");
 
             if (oldDecision != null &&
-                oldDecision.Value == decision.Value)
+                oldDecision.Value == newDecision.Value)
+            {
+                return;
+            }
+
+            if (newDecision.Value != RejectDecision &&
+                newDecision.Value != SendBackDecision)
             {
                 return;
             }
@@ -50,15 +58,6 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 target.Contains("thsn_decisioncomments")
                     ? target.GetAttributeValue<string>("thsn_decisioncomments")
                     : preImage.GetAttributeValue<string>("thsn_decisioncomments");
-
-            bool isRejectOrSendBack =
-                decision.Value == Reject ||
-                decision.Value == SendBack;
-
-            if (!isRejectOrSendBack)
-            {
-                return;
-            }
 
             if (string.IsNullOrWhiteSpace(comments))
             {
@@ -73,29 +72,27 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
             IOrganizationService service =
                 serviceFactory.CreateOrganizationService(context.UserId);
 
-            Entity eventRecord = new Entity("thsn_complaintevent");
+            OptionSetValue fromStatus =
+                preImage.GetAttributeValue<OptionSetValue>("thsn_status");
 
-            eventRecord["thsn_complaint"] =
-                new EntityReference(
-                    "thsn_complaints",
-                    target.Id);
+            OptionSetValue toStatus =
+                target.Contains("thsn_status")
+                    ? target.GetAttributeValue<OptionSetValue>("thsn_status")
+                    : fromStatus;
 
-            eventRecord["thsn_eventtype"] =
+            EventWriter.WriteEvent(
+                service,
+                new EntityReference("thsn_complaint", target.Id),
                 new OptionSetValue(
-                    decision.Value == Reject
-                        ? 642870002   // Rejected Event Type
-                        : 642870003); // Send Back Event Type
-
-            eventRecord["thsn_comments"] = comments;
-
-            eventRecord["thsn_performedby"] =
+                    newDecision.Value == RejectDecision
+                        ? RejectedEventType
+                        : SentBackEventType),
                 new EntityReference(
                     "systemuser",
-                    context.InitiatingUserId);
-
-            eventRecord["thsn_eventdate"] = DateTime.UtcNow;
-
-            service.Create(eventRecord);
+                    context.InitiatingUserId),
+                fromStatus,
+                toStatus,
+                comments);
         }
     }
 }

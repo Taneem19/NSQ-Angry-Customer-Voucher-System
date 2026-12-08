@@ -1,190 +1,161 @@
 ﻿using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Query;
+using System;
 using System.Collections.Generic;
+using Thsn.Plugins.Common;
 
-namespace THSN.AngryCustomerRecoveryVoucherSystem.Shared
+namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
 {
-    public enum ComplaintStatus
+    public class ComplaintStateTransitionPlugin : PluginBase
     {
-        Draft = 1,
-        Submitted = 642870001,
-        UnderReview = 642870002,
-        InfoRequested = 642870003,
-        Approved = 642870004,
-        Rejected = 642870005,
-        Closed = 2
-    }
+        protected override void Run(PluginContext ctx)
+        {
+            Entity target = ctx.Target;
 
-    public static class ComplaintStateMachine
-    {
-        private static readonly Dictionary<ComplaintStatus, List<ComplaintStatus>>
-            AllowedTransitions =
-                new Dictionary<ComplaintStatus, List<ComplaintStatus>>
+            if (!target.Contains("statuscode"))
+            {
+                return;
+            }   
+
+            Entity preImage = ctx.Context.PreEntityImages.Contains("PreImage")
+            ? ctx.Context.PreEntityImages["PreImage"]
+    :       null;
+
+            int currentStatus =
+                preImage.GetAttributeValue<OptionSetValue>(
+                    "statuscode").Value;
+
+            int newStatus =
+                target.GetAttributeValue<OptionSetValue>(
+                    "statuscode").Value;
+
+            if (currentStatus == newStatus)
+            {
+                return;
+            }
+
+            string actor;
+
+            if (ctx.Context.Depth > 1)
+            {
+                actor = "System";
+            }
+            else if (IsSupervisor(ctx))
+            {
+                actor = "Supervisor";
+            }
+            else
+            {
+                actor = "Executive";
+            }
+
+            bool isOwner = false;
+
+            if (preImage.Contains("ownerid"))
+            {
+                EntityReference owner =
+                    preImage.GetAttributeValue<EntityReference>(
+                        "ownerid");
+
+                isOwner = owner != null
+                       && owner.Id ==
+                          ctx.Context.UserId;
+            }
+
+            ValidateTransition(
+                currentStatus,
+                newStatus,
+                actor,
+                isOwner);
+        }
+
+        private void ValidateTransition(
+            int fromStatus,
+            int toStatus,
+            string actor,
+            bool isOwner)
+        {
+            var transitions =
+                new Dictionary<string, string>
                 {
-                    {
-                        ComplaintStatus.Draft,
-                        new List<ComplaintStatus>
-                        {
-                            ComplaintStatus.Submitted
-                        }
-                    },
+                    { "1|642870001", "Executive" },     // Draft -> Submitted
 
-                    {
-                        ComplaintStatus.Submitted,
-                        new List<ComplaintStatus>
-                        {
-                            ComplaintStatus.Closed,
-                            ComplaintStatus.UnderReview
-                        }
-                    },
+                    { "642870001|2", "System" },        // Submitted -> Closed
+                    { "642870001|642870002", "System" },// Submitted -> Under Review
 
-                    {
-                        ComplaintStatus.UnderReview,
-                        new List<ComplaintStatus>
-                        {
-                            ComplaintStatus.Approved,
-                            ComplaintStatus.Rejected,
-                            ComplaintStatus.InfoRequested
-                        }
-                    },
+                    { "642870002|642870004", "Supervisor" }, // Under Review -> Approved
+                    { "642870002|642870005", "Supervisor" }, // Under Review -> Rejected
+                    { "642870002|642870003", "Supervisor" }, // Under Review -> Info Requested
 
-                    {
-                        ComplaintStatus.InfoRequested,
-                        new List<ComplaintStatus>
-                        {
-                            ComplaintStatus.UnderReview
-                        }
-                    },
+                    { "642870003|642870002", "Executive" }, // Info Requested -> Under Review
 
-                    {
-                        ComplaintStatus.Approved,
-                        new List<ComplaintStatus>
-                        {
-                            ComplaintStatus.Closed
-                        }
-                    },
+                    { "642870004|2", "System" }, // Approved -> Closed
+                    { "642870005|2", "System" }, // Rejected -> Closed
 
-                    {
-                        ComplaintStatus.Rejected,
-                        new List<ComplaintStatus>
-                        {
-                            ComplaintStatus.Closed
-                        }
-                    },
-
-                    {
-                        ComplaintStatus.Closed,
-                        new List<ComplaintStatus>
-                        {
-                            ComplaintStatus.UnderReview
-                        }
-                    }
+                    { "2|642870002", "Supervisor" } // Closed -> Under Review
                 };
 
-        public static bool IsAllowed(
-            ComplaintStatus fromStatus,
-            ComplaintStatus toStatus)
-        {
-            return AllowedTransitions.ContainsKey(fromStatus)
-                   && AllowedTransitions[fromStatus].Contains(toStatus);
-        }
+            string key = fromStatus + "|" + toStatus;
 
-        public static void ValidateTransition(
-            ComplaintStatus fromStatus,
-            ComplaintStatus toStatus)
-        {
-            if (!IsAllowed(fromStatus, toStatus))
+            if (!transitions.ContainsKey(key))
             {
                 throw new InvalidPluginExecutionException(
-                    $"Transition from '{fromStatus}' to '{toStatus}' is not allowed.");
+                    "The selected status transition is not allowed.");
+            }
+
+            if (transitions[key] != actor)
+            {
+                throw new InvalidPluginExecutionException(
+                    $"Only {transitions[key]} may perform this status transition.");
+            }
+
+            // Draft -> Submitted (Owner only)
+            if (fromStatus == 1
+                && toStatus == 642870001
+                && !isOwner)
+            {
+                throw new InvalidPluginExecutionException(
+                    "Only the complaint owner can submit a complaint.");
             }
         }
 
-        public static List<ComplaintStatus> GetAllowedTransitions(
-            ComplaintStatus currentStatus)
+        private bool IsSupervisor(PluginContext ctx)
         {
-            if (!AllowedTransitions.ContainsKey(currentStatus))
+            QueryExpression query =
+                new QueryExpression("role")
+                {
+                    ColumnSet = new ColumnSet("name")
+                };
+
+            LinkEntity roleUser =
+                query.AddLink(
+                    "systemuserroles",
+                    "roleid",
+                    "roleid");
+
+            roleUser.LinkCriteria.AddCondition(
+                "systemuserid",
+                ConditionOperator.Equal,
+                ctx.Context.UserId);
+
+            EntityCollection roles =
+                ctx.Service.RetrieveMultiple(query);
+
+            foreach (Entity role in roles.Entities)
             {
-                return new List<ComplaintStatus>();
+                string roleName =
+                    role.GetAttributeValue<string>("name");
+
+                if (!string.IsNullOrWhiteSpace(roleName)
+                    && roleName.Equals(
+                        "Supervisor",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
             }
 
-            return AllowedTransitions[currentStatus];
+            return false;
         }
     }
 }
-
-/*
-USAGE EXAMPLES
-
-1. Submit Complaint
-Current: Draft
-Next: Submitted
-
-ComplaintStateMachine.ValidateTransition(
-    ComplaintStatus.Draft,
-    ComplaintStatus.Submitted);
-
-------------------------------------------------
-
-2. Supervisor Approves Complaint
-Current: UnderReview
-Next: Approved
-
-ComplaintStateMachine.ValidateTransition(
-    ComplaintStatus.UnderReview,
-    ComplaintStatus.Approved);
-
-------------------------------------------------
-
-3. Supervisor Rejects Complaint
-Current: UnderReview
-Next: Rejected
-
-ComplaintStateMachine.ValidateTransition(
-    ComplaintStatus.UnderReview,
-    ComplaintStatus.Rejected);
-
-------------------------------------------------
-
-4. Supervisor Sends Back Complaint
-Current: UnderReview
-Next: InfoRequested
-
-ComplaintStateMachine.ValidateTransition(
-    ComplaintStatus.UnderReview,
-    ComplaintStatus.InfoRequested);
-
-------------------------------------------------
-
-5. Executive Resubmits Complaint
-Current: InfoRequested
-Next: UnderReview
-
-ComplaintStateMachine.ValidateTransition(
-    ComplaintStatus.InfoRequested,
-    ComplaintStatus.UnderReview);
-
-------------------------------------------------
-
-6. Reopen Complaint
-
-Current: Closed
-Next: UnderReview
-
-ComplaintStateMachine.ValidateTransition(
-    ComplaintStatus.Closed,
-    ComplaintStatus.UnderReview);
-
-------------------------------------------------
-
-If transition is invalid, an
-InvalidPluginExecutionException is thrown.
-
-Example:
-
-Draft -> Approved ❌
-Closed -> Approved ❌
-InfoRequested -> Closed ❌
-Approved -> UnderReview ❌
-
-Only transitions listed in TDD 4.2.2 are allowed.
-*/
