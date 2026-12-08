@@ -105,7 +105,6 @@
     <Compile Include="Shared\PluginBase.cs" />
     <Compile Include="Complaint\DecisionHistoryPlugin.cs" />
     <Compile Include="Tasks\TaskCompletionValidation.cs" />
-    <Compile Include="Voucher\VoucherIssuedLockPlugin.cs" />
     <Compile Include="Voucher\VoucherOneActivePlugin.cs" />
   </ItemGroup>
   <ItemGroup>
