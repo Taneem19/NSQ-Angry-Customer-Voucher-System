@@ -1,7 +1,7 @@
 ﻿using Microsoft.Xrm.Sdk;
 using System.Collections.Generic;
 
-namespace THSN.AngryCustomerRecoveryVoucherSystem.Common
+namespace THSN.AngryCustomerRecoveryVoucherSystem.Shared
 {
     public enum ComplaintStatus
     {

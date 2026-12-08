@@ -83,8 +83,8 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
             eventRecord["thsn_eventtype"] =
                 new OptionSetValue(
                     decision.Value == Reject
-                        ? 100000002   // Rejected Event Type
-                        : 100000003); // Send Back Event Type
+                        ? 642870002   // Rejected Event Type
+                        : 642870003); // Send Back Event Type
 
             eventRecord["thsn_comments"] = comments;
 
