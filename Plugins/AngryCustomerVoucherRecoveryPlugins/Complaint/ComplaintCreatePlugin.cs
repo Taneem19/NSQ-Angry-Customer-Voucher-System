@@ -3,7 +3,7 @@ using Microsoft.Xrm.Sdk.Query;
 using System;
 using Thsn.Plugins.Common;
 
-namespace AngryCustomerVoucherRecoveryPlugins.Voucher
+namespace AngryCustomerVoucherRecoveryPlugins.Complaint
 {
     // Create of thsn_complaint
     // Stage: PreOperation (20)
