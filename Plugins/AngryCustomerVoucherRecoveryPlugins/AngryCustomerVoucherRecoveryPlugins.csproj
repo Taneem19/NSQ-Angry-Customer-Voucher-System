@@ -103,6 +103,7 @@
     <Compile Include="Shared\EventWriter.cs" />
     <Compile Include="Shared\PluginBase.cs" />
     <Compile Include="Complaint\DecisionHistoryPlugin.cs" />
+    <Compile Include="Tasks\TaskCompletionValidation.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include=".github\copilot-instructions.md" />

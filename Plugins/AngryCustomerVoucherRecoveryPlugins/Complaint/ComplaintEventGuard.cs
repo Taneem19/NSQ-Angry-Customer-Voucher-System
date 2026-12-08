@@ -2,7 +2,7 @@
 using System;
 using Thsn.Plugins.Common;
 
-namespace Thsn.Plugins.Complaint
+namespace AngryCustomerVoucherRecoveryPlugins.Voucher
 {
     // Prevent users from updating or deleting
     // Complaint Event records.
