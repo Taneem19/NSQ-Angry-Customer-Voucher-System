@@ -95,7 +95,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="ComplaintStateMachine.cs" />
+    <Compile Include="Shared\ComplaintStateMachine.cs" />
     <Compile Include="Complaint\ComplaintCreatePlugin.cs" />
     <Compile Include="Complaint\ComplaintEventGuard.cs" />
     <Compile Include="obj\Debug\.NETFramework,Version=v4.8.AssemblyAttributes.cs" />
