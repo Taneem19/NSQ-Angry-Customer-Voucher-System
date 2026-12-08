@@ -8,16 +8,16 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
         // A complaint can have at most one active voucher.
         public class VoucherOneActivePlugin : PluginBase
         {
-            protected override void Run()
+            protected override void Run(PluginContext ctx)
             {
-                if (Target == null)
+                if (ctx.Target == null)
                     return;
 
-                if (!Target.Contains("thsn_linkedcomplaint"))
+                if (!ctx.Target.Contains("thsn_linkedcomplaint"))
                     return;
 
                 EntityReference complaint =
-                    Target.GetAttributeValue<EntityReference>("thsn_linkedcomplaint");
+                    ctx.Target.GetAttributeValue<EntityReference>("thsn_linkedcomplaint");
 
                 if (complaint == null)
                     return;
@@ -35,11 +35,11 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                     complaint.Id);
 
                 EntityCollection vouchers =
-                    Service.RetrieveMultiple(query);
+                    ctx.Service.RetrieveMultiple(query);
 
                 foreach (Entity existingVoucher in vouchers.Entities)
                 {
-                    if (existingVoucher.Id == Target.Id)
+                    if (existingVoucher.Id == ctx.Target.Id)
                         continue;
 
                     OptionSetValue status =

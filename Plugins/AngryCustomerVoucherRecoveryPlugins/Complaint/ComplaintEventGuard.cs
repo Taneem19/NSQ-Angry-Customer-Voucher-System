@@ -2,62 +2,81 @@
 using System;
 using Thsn.Plugins.Common;
 
-namespace AngryCustomerVoucherRecoveryPlugins.Voucher
+namespace AngryCustomerVoucherRecoveryPlugins.Complaint
 {
-    // Prevent users from updating or deleting
-    // Complaint Event records.
-    // Only Notified field can be updated.
     public class ComplaintEventGuard : PluginBase
     {
         private const string Table = "thsn_complaintevent";
         private const string NotifiedColumn = "thsn_notified";
 
-        protected override void Run()
+        protected override void Run(PluginContext ctx)
         {
-            // Handle Delete
-            if (IsMessage("Delete"))
+            try
             {
-                Tracing.Trace("Delete operation detected.");
+                ctx.Tracing.Trace("ComplaintEventGuard started.");
 
-                throw new InvalidPluginExecutionException(
-                    "Complaint Event records cannot be deleted.");
-            }
-
-            // Handle Update
-            if (IsMessage("Update"))
-            {
-                Tracing.Trace("Update operation detected.");
-
-                if (Target == null)
+                // Validate entity
+                if (ctx.Context.PrimaryEntityName != Table)
                 {
-                    Tracing.Trace("Target is null.");
                     return;
                 }
 
-                // Allow only Notified column update
-                bool onlyNotifiedChanged =
-                    Target.Attributes.Count == 1 &&
-                    Target.Attributes.Contains(NotifiedColumn);
-
-                if (!onlyNotifiedChanged)
+                // Handle Delete
+                if (ctx.Context.MessageName.Equals(
+                    "Delete",
+                    StringComparison.OrdinalIgnoreCase))
                 {
-                    Tracing.Trace(
-                        "User attempted to modify protected fields.");
+                    ctx.Tracing.Trace("Delete operation detected.");
 
                     throw new InvalidPluginExecutionException(
-                        "Complaint Event records are read-only. Only the Notified field can be updated.");
+                        "Complaint Event records cannot be deleted.");
                 }
 
-                Tracing.Trace(
-                    "Only Notified field updated. Update allowed.");
-            }
-        }
+                // Handle Update
+                if (ctx.Context.MessageName.Equals(
+                    "Update",
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Tracing.Trace("Update operation detected.");
 
-        private bool IsMessage(string message)
-        {
-            return Context.MessageName.Equals(
-                message,
-                StringComparison.OrdinalIgnoreCase);
+                    if (ctx.Target == null)
+                    {
+                        ctx.Tracing.Trace("Target is null.");
+                        return;
+                    }
+
+                    bool onlyNotifiedChanged =
+                        ctx.Target.Attributes.Count == 1 &&
+                        ctx.Target.Attributes.Contains(NotifiedColumn);
+
+                    if (!onlyNotifiedChanged)
+                    {
+                        ctx.Tracing.Trace(
+                            "User attempted to modify protected fields.");
+
+                        throw new InvalidPluginExecutionException(
+                            "Complaint Event records are read-only. Only the Notified field can be updated.");
+                    }
+
+                    ctx.Tracing.Trace(
+                        "Only Notified field updated. Update allowed.");
+                }
+
+                ctx.Tracing.Trace(
+                    "ComplaintEventGuard completed successfully.");
+            }
+            catch (InvalidPluginExecutionException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                ctx.Tracing.Trace(
+                    $"Unexpected error: {ex}");
+
+                throw new InvalidPluginExecutionException(
+                    "An unexpected error occurred while validating Complaint Event records.");
+            }
         }
     }
 }
