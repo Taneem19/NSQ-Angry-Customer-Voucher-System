@@ -103,11 +103,8 @@
     <Compile Include="Shared\EventWriter.cs" />
     <Compile Include="Shared\PluginBase.cs" />
     <Compile Include="Complaint\DecisionHistoryPlugin.cs" />
-<<<<<<< Updated upstream
     <Compile Include="Tasks\TaskCompletionValidation.cs" />
-=======
     <Compile Include="Voucher\VoucherOneActivePlugin.cs" />
->>>>>>> Stashed changes
   </ItemGroup>
   <ItemGroup>
     <None Include=".github\copilot-instructions.md" />
