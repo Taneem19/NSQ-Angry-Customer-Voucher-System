@@ -75,9 +75,9 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
 
             Entity eventRecord = new Entity("thsn_complaintevent");
 
-            eventRecord["thsn_complaintid"] =
+            eventRecord["thsn_complaint"] =
                 new EntityReference(
-                    "thsn_complaint",
+                    "thsn_complaints",
                     target.Id);
 
             eventRecord["thsn_eventtype"] =
