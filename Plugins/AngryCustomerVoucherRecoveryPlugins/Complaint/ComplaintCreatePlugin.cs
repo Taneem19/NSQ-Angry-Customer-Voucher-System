@@ -15,69 +15,68 @@ namespace Thsn.Plugins.Complaint
         // Draft Status Reason
         private const int StatusDraft = 1;
 
-        protected override void Run()
+        protected override void Run(PluginContext ctx)
         {
             // Verify correct plugin step
-            if (!IsStep("Create", Table, PreOperation))
+            if (!ctx.IsStep("Create", Table, PreOperation))
             {
-                Tracing.Trace("Invalid plugin step.");
+                ctx.Tracing.Trace("Invalid plugin step.");
                 return;
             }
 
-            if (Target == null)
+            if (ctx.Target == null)
             {
-                Tracing.Trace("Target is null.");
+                ctx.Tracing.Trace("Target is null.");
                 return;
             }
 
-            Tracing.Trace("ComplaintCreatePlugin started.");
-
+            ctx.Tracing.Trace("ComplaintCreatePlugin started.");
             // Set Draft Status
-            Target["statecode"] = new OptionSetValue(0);
-            Target["statuscode"] = new OptionSetValue(StatusDraft);
+            ctx.Target["statecode"] = new OptionSetValue(0);
+            ctx.Target["statuscode"] = new OptionSetValue(StatusDraft);
 
-            Tracing.Trace("Draft status applied.");
+            ctx.Tracing.Trace("Draft status applied.");
 
             // Populate Requested By
-            Target["thsn_requestedby"] =
+            ctx.Target["thsn_requestedby"] =
                 new EntityReference(
                     "systemuser",
-                    Context.InitiatingUserId);
+                    ctx.Context.InitiatingUserId);
 
-            Tracing.Trace("Requested By populated.");
+            ctx.Tracing.Trace("Requested By populated.");
 
             // Remove manually entered Customer Tier
-            if (Target.Contains("thsn_customertier"))
+            if (ctx.Target.Contains("thsn_customertier"))
             {
-                Target.Attributes.Remove("thsn_customertier");
-                Tracing.Trace("Existing Customer Tier removed.");
+                ctx.Target.Attributes.Remove("thsn_customertier");
+                ctx.Tracing.Trace("Existing Customer Tier removed.");
             }
 
             // Get Customer lookup
             EntityReference customer =
-                Target.GetAttributeValue<EntityReference>(
+                ctx.Target.GetAttributeValue<EntityReference>(
                     "thsn_customerid");
 
             if (customer == null)
             {
-                Tracing.Trace("Customer lookup is empty.");
+                ctx.Tracing.Trace("Customer lookup is empty.");
                 return;
             }
 
             if (customer.LogicalName != "contact")
             {
-                Tracing.Trace(
+                ctx.Tracing.Trace(
                     $"Invalid customer entity: {customer.LogicalName}");
                 return;
             }
 
             try
             {
-                Tracing.Trace(
+                ctx.Tracing.Trace(
                     $"Retrieving Contact: {customer.Id}");
 
                 Entity contact =
-                    SystemService.Retrieve(
+                    ctx.SystemService.Retrieve(
                         "contact",
                         customer.Id,
                         new ColumnSet("thsn_customertier"));
@@ -88,26 +87,26 @@ namespace Thsn.Plugins.Complaint
 
                 if (tier != null)
                 {
-                    Target["thsn_customertier"] = tier;
+                    ctx.Target["thsn_customertier"] = tier;
 
-                    Tracing.Trace(
+                    ctx.Tracing.Trace(
                         $"Customer Tier copied successfully. Value: {tier.Value}");
                 }
                 else
                 {
-                    Tracing.Trace(
+                    ctx.Tracing.Trace(
                         "Customer Tier not found on Contact.");
                 }
             }
             catch (Exception ex)
             {
-                Tracing.Trace(
+                   ctx.Tracing.Trace(
                     $"Error retrieving Contact. Message: {ex.Message}");
 
                 // Do not block complaint creation
             }
 
-            Tracing.Trace("ComplaintCreatePlugin completed.");
+               ctx.Tracing.Trace("ComplaintCreatePlugin completed.");
         }
     }
 }
