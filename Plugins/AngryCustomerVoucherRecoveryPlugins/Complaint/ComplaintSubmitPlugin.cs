@@ -12,7 +12,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Complaint
         private const int Draft = 1;
         private const int Submitted = 642870001;
         private const int UnderReview = 642870002;
-        private const int Closed = 2;
+        private const int Closed = 642870010;
 
         // Closure reason 
         private const int NotEligible = 2200;
