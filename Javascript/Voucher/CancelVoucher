@@ -1,0 +1,58 @@
+function cancelVoucher(primaryControl) {
+
+    var formContext = primaryControl;
+
+    var justification = prompt(
+        "Enter cancellation justification:"
+    );
+
+    if (!justification) {
+        Xrm.Navigation.openAlertDialog({
+            text: "Cancellation justification is required."
+        });
+        return;
+    }
+
+    var complaintId =
+        formContext.getAttribute("thsn_linkedcomplaint")
+            .getValue()[0].id;
+
+    var request = {
+        ComplaintId: complaintId.replace("{", "").replace("}", ""),
+        Justification: justification,
+
+        getMetadata: function () {
+            return {
+                boundParameter: null,
+                operationType: 0,
+                operationName: "thsn_CancelVoucher",
+                parameterTypes: {
+                    ComplaintId: {
+                        typeName: "Edm.Guid",
+                        structuralProperty: 1
+                    },
+                    Justification: {
+                        typeName: "Edm.String",
+                        structuralProperty: 1
+                    }
+                }
+            };
+        }
+    };
+
+    Xrm.WebApi.online.execute(request)
+        .then(function (response) {
+
+            Xrm.Navigation.openAlertDialog({
+                text: "Voucher cancelled successfully."
+            });
+
+            formContext.data.refresh();
+        })
+        .catch(function (error) {
+
+            Xrm.Navigation.openErrorDialog({
+                message: error.message
+            });
+        });
+}
