@@ -99,6 +99,7 @@
     <Compile Include="Complaint\ComplaintSubmitPlugin.cs" />
     <Compile Include="Complaint\PendingVoucherFactory.cs" />
     <Compile Include="Complaint\SeverityCalculator.cs" />
+    <Compile Include="obj\Release\.NETFramework,Version=v4.8.AssemblyAttributes.cs" />
     <Compile Include="Shared\ComplaintStateMachine.cs" />
     <Compile Include="Complaint\ComplaintCreatePlugin.cs" />
     <Compile Include="Complaint\ComplaintEventGuard.cs" />
@@ -109,6 +110,8 @@
     <Compile Include="Shared\PluginBase.cs" />
     <Compile Include="Complaint\DecisionHistoryPlugin.cs" />
     <Compile Include="Tasks\TaskCompletionValidation.cs" />
+    <Compile Include="Voucher\ApprovalGuard.cs" />
+    <Compile Include="Voucher\CancelVoucherPlugin.cs" />
     <Compile Include="Voucher\VoucherIssuedLockPlugin.cs" />
     <Compile Include="Voucher\VoucherOneActivePlugin.cs" />
   </ItemGroup>
@@ -119,6 +122,7 @@
     <None Include="ComplaintEvent\.gitkeep" />
     <None Include="Complaint\.gitkeep" />
     <None Include="Configuration\.gitkeep" />
+    <None Include="obj\Release\AngryCustomerVoucherRecoveryPlugins.csproj.AssemblyReference.cache" />
     <None Include="packages.config" />
     <None Include="packages\Microsoft.Bcl.AsyncInterfaces.8.0.0\.signature.p7s" />
     <None Include="packages\Microsoft.Bcl.AsyncInterfaces.8.0.0\buildTransitive\net461\Microsoft.Bcl.AsyncInterfaces.targets" />
@@ -261,6 +265,7 @@
   <ItemGroup>
     <Folder Include="bin\Debug\" />
     <Folder Include="bin\Release\" />
+    <Folder Include="obj\Debug\TempPE\" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="packages\Microsoft.Bcl.AsyncInterfaces.8.0.0\Icon.png" />
