@@ -1,7 +1,6 @@
 ﻿using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using System.Collections.Generic;
-using System.Security.Policy;
 
 namespace Thsn.Plugins.Shared
 {
@@ -31,7 +30,27 @@ namespace Thsn.Plugins.Shared
             if (string.IsNullOrWhiteSpace(value)) throw Missing(key, "Text Value");
             return value.Trim();
         }
+        public decimal GetMinNumber(string key)
+        {
+            var value =
+                Get(key).GetAttributeValue<decimal?>("thsn_minvalue");
 
+            if (value == null)
+                throw Missing(key, "Min Value");
+
+            return value.Value;
+        }
+
+        public decimal GetMaxNumber(string key)
+        {
+            var value =
+                Get(key).GetAttributeValue<decimal?>("thsn_maxvalue");
+
+            if (value == null)
+                throw Missing(key, "Max Value");
+
+            return value.Value;
+        }
         private Entity Get(string key)
         {
             Entity row;
