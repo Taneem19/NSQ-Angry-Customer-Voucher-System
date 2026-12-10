@@ -99,6 +99,7 @@
     <Compile Include="Complaint\ComplaintSubmitPlugin.cs" />
     <Compile Include="Complaint\ComplaintResubmitPlugin.cs" />
     <Compile Include="Complaint\PendingVoucherFactory.cs" />
+    <Compile Include="Complaint\ReopenComplaintApi.cs" />
     <Compile Include="Complaint\SeverityCalculator.cs" />
     <Compile Include="obj\Release\.NETFramework,Version=v4.8.AssemblyAttributes.cs" />
     <Compile Include="Shared\BusinessConstants.cs" />
