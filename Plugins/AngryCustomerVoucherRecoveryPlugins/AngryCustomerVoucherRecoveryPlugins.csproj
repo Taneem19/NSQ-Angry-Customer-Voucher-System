@@ -97,6 +97,7 @@
   <ItemGroup>
     <Compile Include="Complaint\ComplaintDuplicateCheck.cs" />
     <Compile Include="Complaint\ComplaintSubmitPlugin.cs" />
+    <Compile Include="Complaint\ComplaintResubmitPlugin.cs" />
     <Compile Include="Complaint\PendingVoucherFactory.cs" />
     <Compile Include="Complaint\SeverityCalculator.cs" />
     <Compile Include="Shared\ComplaintStateMachine.cs" />
