@@ -36,11 +36,11 @@ thsn.complaint = thsn.complaint || {};
  
     
     var INCIDENT = { DELAY: 642870000, CANCELLATION: 642870001 };                                  
-    var STATUS = { DRAFT: 1, SUBMITTED: 642870001, UNDER_REVIEW: 642870001, INFO_REQUESTED: 642870003 };   
+    var STATUS = { DRAFT: 1, SUBMITTED: 642870001, UNDER_REVIEW: 642870002, INFO_REQUESTED: 642870003 };   
  
     // ---- Fields required on every submit (BRD 5.1). label = text shown to the user. ----
     var ALWAYS_REQUIRED = [
-        { name: "thsn_customerid",       label: "Customer" },
+        { name: "thsn_customer",       label: "Customer" },
         { name: "thsn_incidenttype",     label: "Incident Type" },
         { name: "thsn_issuesummary",     label: "Issue Summary" },
         { name: "thsn_description",      label: "Description" },
@@ -50,8 +50,8 @@ thsn.complaint = thsn.complaint || {};
         { name: "thsn_flightnumber",     label: "Flight Number" }
     ];
     // Needed only for one incident type each.
-    var DELAY_FIELD  = { name: "thsn_delayhours",      label: "Delay Duration (hours)" };
-    var CANCEL_FIELD = { name: "thsn_alternateflight", label: "Alternate Flight Offered Within 24 Hours" };
+    var DELAY_FIELD  = { name: "thsn_delaydurationhours",      label: "Delay Duration (hours)" };
+    var CANCEL_FIELD = { name: "thsn_alternateflightofferedwithin24hours", label: "Alternate Flight Offered Within 24 Hours" };
  
     var SUMMARY_ID = "thsn_c1_summary";   // id of the form-level message
     var FIELD_ID_PREFIX = "thsn_c1_";     // id prefix of the field-level messages
