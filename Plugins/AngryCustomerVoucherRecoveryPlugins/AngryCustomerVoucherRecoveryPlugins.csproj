@@ -100,6 +100,8 @@
     <Compile Include="Complaint\ComplaintResubmitPlugin.cs" />
     <Compile Include="Complaint\PendingVoucherFactory.cs" />
     <Compile Include="Complaint\SeverityCalculator.cs" />
+    <Compile Include="obj\Release\.NETFramework,Version=v4.8.AssemblyAttributes.cs" />
+    <Compile Include="Shared\BusinessConstants.cs" />
     <Compile Include="Shared\ComplaintStateMachine.cs" />
     <Compile Include="Complaint\ComplaintCreatePlugin.cs" />
     <Compile Include="Complaint\ComplaintEventGuard.cs" />
@@ -110,6 +112,8 @@
     <Compile Include="Shared\PluginBase.cs" />
     <Compile Include="Complaint\DecisionHistoryPlugin.cs" />
     <Compile Include="Tasks\TaskCompletionValidation.cs" />
+    <Compile Include="Voucher\ApprovalGuard.cs" />
+    <Compile Include="Voucher\CancelVoucherPlugin.cs" />
     <Compile Include="Voucher\VoucherIssuedLockPlugin.cs" />
     <Compile Include="Voucher\VoucherOneActivePlugin.cs" />
   </ItemGroup>
@@ -120,6 +124,10 @@
     <None Include="ComplaintEvent\.gitkeep" />
     <None Include="Complaint\.gitkeep" />
     <None Include="Configuration\.gitkeep" />
+    <None Include="obj\Release\AngryCus.C298A3FC.Up2Date" />
+    <None Include="obj\Release\AngryCustomerVoucherRecoveryPlugins.csproj.AssemblyReference.cache" />
+    <None Include="obj\Release\AngryCustomerVoucherRecoveryPlugins.csproj.CoreCompileInputs.cache" />
+    <None Include="obj\Release\DesignTimeResolveAssemblyReferencesInput.cache" />
     <None Include="packages.config" />
     <None Include="packages\Microsoft.Bcl.AsyncInterfaces.8.0.0\.signature.p7s" />
     <None Include="packages\Microsoft.Bcl.AsyncInterfaces.8.0.0\buildTransitive\net461\Microsoft.Bcl.AsyncInterfaces.targets" />
@@ -262,8 +270,12 @@
   <ItemGroup>
     <Folder Include="bin\Debug\" />
     <Folder Include="bin\Release\" />
+    <Folder Include="obj\Release\TempPE\" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="obj\Release\AngryCustomerVoucherRecoveryPlugins.csproj.FileListAbsolute.txt" />
+    <Content Include="obj\Release\AngryCustomerVoucherRecoveryPlugins.dll" />
+    <Content Include="obj\Release\AngryCustomerVoucherRecoveryPlugins.pdb" />
     <Content Include="packages\Microsoft.Bcl.AsyncInterfaces.8.0.0\Icon.png" />
     <Content Include="packages\Microsoft.Bcl.AsyncInterfaces.8.0.0\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll" />
     <Content Include="packages\Microsoft.Bcl.AsyncInterfaces.8.0.0\lib\net462\Microsoft.Bcl.AsyncInterfaces.xml" />
