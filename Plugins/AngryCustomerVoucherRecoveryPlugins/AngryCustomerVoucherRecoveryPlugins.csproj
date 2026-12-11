@@ -114,6 +114,9 @@
     <None Include="ComplaintEvent\.gitkeep" />
     <None Include="Complaint\.gitkeep" />
     <None Include="Configuration\.gitkeep" />
+    <None Include="obj\Debug\AngryCus.C298A3FC.Up2Date" />
+    <None Include="obj\Debug\AngryCustomerVoucherRecoveryPlugins.csproj.AssemblyReference.cache" />
+    <None Include="obj\Release\AngryCustomerVoucherRecoveryPlugins.csproj.AssemblyReference.cache" />
     <None Include="packages.config" />
     <None Include="Shared\.gitkeep" />
     <None Include="Voucher\.gitkeep" />
