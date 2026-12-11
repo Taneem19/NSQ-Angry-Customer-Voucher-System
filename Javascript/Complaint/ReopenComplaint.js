@@ -29,8 +29,6 @@ ReopenComplaint.execute = async function (primaryControl) {
             });
             return;
         }
-        alert("ComplaintId = " + ComplaintId);
-        debugger;
         var requestBody = {
             ComplaintId: ComplaintId,
             Justification: Justification
