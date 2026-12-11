@@ -114,6 +114,7 @@
     <Compile Include="Tasks\TaskCompletionValidation.cs" />
     <Compile Include="Voucher\ApprovalGuard.cs" />
     <Compile Include="Voucher\CancelVoucherPlugin.cs" />
+    <Compile Include="Voucher\IssueVoucherApi.cs" />
     <Compile Include="Voucher\VoucherIssuedLockPlugin.cs" />
     <Compile Include="Voucher\VoucherOneActivePlugin.cs" />
   </ItemGroup>

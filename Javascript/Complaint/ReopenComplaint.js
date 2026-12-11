@@ -31,56 +31,35 @@ ReopenComplaint.execute = async function (primaryControl) {
         }
         alert("ComplaintId = " + ComplaintId);
         debugger;
-        var request = {
+        var requestBody = {
             ComplaintId: ComplaintId,
-            Justification: Justification,
-
-            getMetadata: function () {
-                return {
-                    boundParameter: null,
-                    operationType: 0,
-                    operationName: "thsn_ReopenComplaint",
-                    parameterTypes: {
-                        ComplaintId: {
-                            typeName: "Edm.Guid",
-                            structuralProperty: 1
-                        },
-                        Justification: {
-                            typeName: "Edm.String",
-                            structuralProperty: 1
-                        }
-                    }
-                };
-            }
+            Justification: Justification
         };
-        debugger;
-        alert("Request ComplaintId = " + request.ComplaintId);
-        let response;
 
-        try {
-            response = await Xrm.WebApi.online.execute(request);
-        }
-        catch (ex) {
-            alert("EXECUTE FAILED");
-            alert(ex.message);
-            throw ex;
-        }
+        var response = await fetch(
+            Xrm.Utility.getGlobalContext().getClientUrl() +
+            "/api/data/v9.0/thsn_ReopenComplaint",
+            {
+                method: "POST",
+                headers: {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json; charset=utf-8",
+                    "OData-MaxVersion": "4.0",
+                    "OData-Version": "4.0"
+                },
+                body: JSON.stringify(requestBody)
+            });
 
         if (!response.ok) {
-            throw new Error("Failed to execute Reopen Complaint API.");
+            throw new Error(await response.text());
         }
-        debugger;
+
         var result = await response.json();
-        debugger;
 
         if (result.Success) {
 
             await Xrm.Navigation.openAlertDialog({
                 text: result.Message || "Complaint reopened successfully."
-            });
-            Xrm.Navigation.openForm({
-                entityName: "thsn_voucher",
-                entityId: result.NewVoucherId
             });
             formContext.data.refresh(false);
         }

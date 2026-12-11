@@ -155,8 +155,14 @@ public sealed class ReopenComplaintApi : PluginBase
         newVoucher["thsn_linkedcomplaint"] =
             complaint.ToEntityReference();
 
-        newVoucher["statuscode"] =
-            new OptionSetValue(1);
+        newVoucher["statuscode"] = new OptionSetValue(1);
+
+        var customerRef = complaint.GetAttributeValue<EntityReference>("thsn_customer");
+
+        if (customerRef != null)
+        {
+            newVoucher["thsn_customer"] = customerRef;
+        }
 
         if (latestVoucher != null)
         {
