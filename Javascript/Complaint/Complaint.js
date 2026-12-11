@@ -36,11 +36,11 @@ thsn.complaint = thsn.complaint || {};
  
     
     var INCIDENT = { DELAY: 642870000, CANCELLATION: 642870001 };                                  
-    var STATUS = { DRAFT: 1, SUBMITTED: 642870001, UNDER_REVIEW: 642870001, INFO_REQUESTED: 642870003 };   
+    var STATUS = { DRAFT: 1, SUBMITTED: 642870001, UNDER_REVIEW: 642870002, INFO_REQUESTED: 642870003 };   
  
     // ---- Fields required on every submit (BRD 5.1). label = text shown to the user. ----
     var ALWAYS_REQUIRED = [
-        { name: "thsn_customerid",       label: "Customer" },
+        { name: "thsn_customer",       label: "Customer" },
         { name: "thsn_incidenttype",     label: "Incident Type" },
         { name: "thsn_issuesummary",     label: "Issue Summary" },
         { name: "thsn_description",      label: "Description" },
@@ -50,8 +50,8 @@ thsn.complaint = thsn.complaint || {};
         { name: "thsn_flightnumber",     label: "Flight Number" }
     ];
     // Needed only for one incident type each.
-    var DELAY_FIELD  = { name: "thsn_delayhours",      label: "Delay Duration (hours)" };
-    var CANCEL_FIELD = { name: "thsn_alternateflight", label: "Alternate Flight Offered Within 24 Hours" };
+    var DELAY_FIELD  = { name: "thsn_delaydurationhours",      label: "Delay Duration (hours)" };
+    var CANCEL_FIELD = { name: "thsn_alternateflightofferedwithin24hours", label: "Alternate Flight Offered Within 24 Hours" };
  
     var SUMMARY_ID = "thsn_c1_summary";   // id of the form-level message
     var FIELD_ID_PREFIX = "thsn_c1_";     // id prefix of the field-level messages
@@ -151,6 +151,72 @@ thsn.complaint = thsn.complaint || {};
         status.setValue(current === STATUS.INFO_REQUESTED ? STATUS.UNDER_REVIEW : STATUS.SUBMITTED);
         status.setSubmitMode("always");       
         formContext.data.save();               
+    };
+})();
+
+// =====================================================================
+// C8 - lock fields by status
+// =====================================================================
+(function () {
+    "use strict";
+ 
+    var STATUS = {
+        DRAFT: 1,
+        UNDER_REVIEW: 642870002,
+        INFO_REQUESTED: 642870003,
+        APPROVED: 642870004,
+        REJECTED: 642870005
+    };
+ 
+    // Locked in Under Review, Approved and Rejected
+    var CORE_FIELDS = ["thsn_incidenttype", "thsn_description", "thsn_bookingreference",
+                       "thsn_flightnumber", "thsn_delaydurationhours", "thsn_alternateflight"];
+ 
+    // Locked in Info Requested (the other fields stay editable there)
+    var INFO_REQUESTED_LOCKED = ["thsn_complaintdate", "thsn_channel"];
+ 
+    // Locked once the record is saved
+    var CUSTOMER_FIELD = "thsn_customer";
+ 
+    // Lock (true) or unlock (false) a list of fields. A field not on the form is skipped.
+    function setLocked(formContext, fields, locked) {
+        fields.forEach(function (name) {
+            var control = formContext.getControl(name);
+            if (control) { control.setDisabled(locked); }
+        });
+    }
+ 
+    function applyLocks(formContext) {
+        var formType = formContext.ui.getFormType();      // 1 = new, 2 = existing
+        if (formType === 3 || formType === 4) { return; } // read-only or inactive: nothing to do
+ 
+        // A new record has no status yet, so treat it as Draft
+        var status = formContext.getAttribute("statuscode").getValue();
+        if (status === null) { status = STATUS.DRAFT; }
+ 
+        // Core fields
+        var lockCore = (status === STATUS.UNDER_REVIEW ||
+                        status === STATUS.APPROVED ||
+                        status === STATUS.REJECTED);
+        setLocked(formContext, CORE_FIELDS, lockCore);
+ 
+        // Info Requested
+        setLocked(formContext, INFO_REQUESTED_LOCKED, status === STATUS.INFO_REQUESTED);
+ 
+        // Customer: locked after the submission
+        setLocked(formContext, [CUSTOMER_FIELD], status !== STATUS.DRAFT);
+    }
+ 
+    // Form OnLoad (pass execution context as the first parameter)
+    thsn.complaint.lockFields = function (executionContext) {
+        var formContext = executionContext.getFormContext();
+ 
+        applyLocks(formContext);
+ 
+        // The status changes on the server after Submit, so apply again after each save
+        formContext.data.entity.addOnPostSave(function () {
+            applyLocks(formContext);
+        });
     };
 })();
  
