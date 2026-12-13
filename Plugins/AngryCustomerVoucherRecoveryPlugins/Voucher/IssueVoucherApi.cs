@@ -9,7 +9,7 @@ using Thsn.Plugins.Shared;
 
 namespace AngryCustomerVoucherRecoveryPlugins.Voucher
 {
-    //(VI-01)Update existing voucher to Issued , (VI-02) Calculate configured voucher amount & (VI-03) expiry date
+    //(VI-01)Update existing voucher to Issued , (VI-02) Calculate configured voucher amount & (VI-03) expiry date ,(V4)    Idempotent: a second call never issues twice
     public class IssueVoucherApi : PluginBase
     {
         protected override void Run(PluginContext ctx)
@@ -19,7 +19,61 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
             //STEP 1: Read and validate the Complaint input parameter.
             EntityReference complaintReference = GetComplaintParameter(ctx);
 
-            // STEP 2: Retrieve the Complaint values needed to calculate the voucher amount and populate the Voucher.
+            // STEP 2: Find the single ACTIVE voucher (Pending Approval or Issued).
+
+            Entity voucher = GetActiveVoucher(ctx, complaintReference.Id);
+
+            // V4 IDEMPOTENCY: already Issued -> report success and change nothing.
+
+            OptionSetValue currentStatus =
+
+                voucher.GetAttributeValue<OptionSetValue>("statuscode");
+
+            if (currentStatus != null &&
+
+                currentStatus.Value ==
+
+                    BusinessConstants.VoucherStatusReason.Issued)
+
+            {
+
+                ctx.Context.OutputParameters["thsn_Success"] = true;
+
+                ctx.Context.OutputParameters["thsn_Message"] =
+
+                    "Voucher already issued.";
+
+                ctx.Context.OutputParameters["thsn_Voucher"] =
+
+                    new EntityReference("thsn_voucher", voucher.Id);
+
+                ctx.Tracing.Trace(
+
+                    "Voucher {0} already Issued. Nothing changed.",
+
+                    voucher.Id);
+
+                return;
+
+            }
+
+            // Safety: only a Pending Approval voucher may be issued.
+
+            if (currentStatus == null ||
+
+                currentStatus.Value !=
+
+                    BusinessConstants.VoucherStatusReason.PendingApproval)
+
+            {
+
+                throw new InvalidPluginExecutionException(
+
+                    "The active voucher is not in Pending Approval status.");
+
+            }
+
+            // STEP 3: Retrieve the Complaint values needed to calculate the voucher amount and populate the Voucher.
 
             Entity complaint = ctx.Service.Retrieve(
                 complaintReference.LogicalName,
@@ -28,7 +82,9 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                     "thsn_effectiveseverity",
                     "thsn_customertier",
                     "thsn_customer",
-                    "thsn_incidenttype"));
+                    "thsn_incidenttype",
+                    "thsn_decidedby",
+                    "thsn_decidedon"));
 
             OptionSetValue effectiveSeverity =
                 complaint.GetAttributeValue<OptionSetValue>(
@@ -50,10 +106,27 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 effectiveSeverity,
                 customerTier,
                 customer);
+            //  the approving Supervisor, saved on the Complaint by the decision step.
 
-            //STEP 3 : Find the existing Pending Approval Voucher linked to this Complaint.
+            EntityReference decidedBy =
 
-            Entity voucher = GetPendingApprovalVoucher(ctx,complaintReference.Id);
+                complaint.GetAttributeValue<EntityReference>("thsn_decidedby");
+
+            DateTime? decidedOn =
+
+                complaint.GetAttributeValue<DateTime?>("thsn_decidedon");
+
+            if (decidedBy == null || decidedOn == null)
+
+            {
+
+                throw new InvalidPluginExecutionException(
+
+                    "The Supervisor approval details are missing on the " +
+
+                    "Complaint. A voucher can be issued only after approval.");
+
+            }
 
             //STEP 4: Read the displayed Choice labels.
             string severityName =
@@ -155,7 +228,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
             DateTime expiryDate =
                 issueDate.AddDays(validityDays);
 
-            // STEP 13: Only the required changed fields are sent back to Dataverse
+            // STEP 13: Send Only the required changed fields are back to Dataverse
             Entity voucherUpdate =
                 new Entity(
                     "thsn_voucher",
@@ -170,30 +243,27 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
             voucherUpdate["thsn_expirydate"] =
                 expiryDate;
 
-            voucherUpdate["thsn_issuedby"] =
-                new EntityReference(
-                    "systemuser",
-                    ctx.Context.UserId);
-
             voucherUpdate["thsn_issuedon"] =
                 issuedOnUtc;
 
-            voucherUpdate["thsn_approvedby"] =
-                new EntityReference(
-                    "systemuser",
-                    ctx.Context.UserId);
 
-            voucherUpdate["thsn_approvaldate"] =
-                issuedOnUtc;
+            // business user who authorised issuance (AU-02, A16).
+
+            voucherUpdate["thsn_issuedby"] = decidedBy;
+            voucherUpdate["thsn_approvedby"] = decidedBy;
+
+            voucherUpdate["thsn_approvaldate"] = decidedOn.Value;
 
             voucherUpdate["thsn_severityapplied"] =
-                new OptionSetValue(
-                    effectiveSeverity.Value);
+
+                new OptionSetValue(effectiveSeverity.Value);
 
             voucherUpdate["thsn_tierapplied"] =
-                new OptionSetValue(
-                    customerTier.Value);
 
+                new OptionSetValue(customerTier.Value);
+
+
+            // Change Status Reason from Pending Approval to Issued.
             if (incidentType != null)
             {
                 voucherUpdate["thsn_incidenttypeapplied"] =
@@ -209,29 +279,29 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                         .Issued);
 
             // STEP 14:Update the existing Voucher.
-
-            ctx.Service.Update(voucherUpdate);
+            // system service, because Voucher Amount is field-secured.
+            ctx.SystemService.Update(voucherUpdate);
             ctx.Tracing.Trace(
                 "Voucher {0} updated to Issued.",
                 voucher.Id);
 
-            // STEP 15: Create the Voucher Issued Complaint Event.
+            // STEP 14: Create the Voucher Issued Complaint Event.
+
             EventWriter.WriteEvent(
-                ctx.Service,
+
+                ctx.SystemService,
+
                 complaintReference,
+
                 new OptionSetValue(
-                    BusinessConstants
-                        .ComplaintEventType
-                        .VoucherIssued),
-                new EntityReference(
-                    "systemuser",
-                    ctx.Context.UserId),
-                comments:
-                    "Voucher issued successfully.",
-                voucherRef:
-                    new EntityReference(
-                        "thsn_voucher",
-                        voucher.Id));
+
+                    BusinessConstants.ComplaintEventType.VoucherIssued),
+
+                decidedBy,
+
+                comments: "Voucher issued successfully.",
+
+                voucherRef: new EntityReference("thsn_voucher", voucher.Id));
 
             //STEP 16:Return Custom API response properties.
 
@@ -302,56 +372,54 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 }
             }
 
-        // Finds the existing Pending Approval Voucher linked to the Complaint.
-        private static Entity GetPendingApprovalVoucher(
-            PluginContext ctx,
-            Guid complaintId)
+        // Finds the single ACTIVE voucher (Pending Approval or Issued) of the Complaint.
+
+        private static Entity GetActiveVoucher(PluginContext ctx, Guid complaintId)
+
         {
-            QueryExpression query =
-                new QueryExpression("thsn_voucher");
 
-            query.ColumnSet =
-                new ColumnSet(
-                    "statuscode",
-                    "thsn_vouchernumber");
+            QueryExpression query = new QueryExpression("thsn_voucher");
 
-            
-            // Retrieve at most two records.
-      
+            query.ColumnSet = new ColumnSet("statuscode", "thsn_vouchernumber");
+
             query.TopCount = 2;
 
             query.Criteria.AddCondition(
-                "thsn_linkedcomplaint",
-                ConditionOperator.Equal,
-                complaintId);
+
+                "thsn_linkedcomplaint", ConditionOperator.Equal, complaintId);
 
             query.Criteria.AddCondition(
-                "statuscode",
-                ConditionOperator.Equal,
-                BusinessConstants
-                    .VoucherStatusReason
-                    .PendingApproval);
 
-            EntityCollection result =
-                ctx.Service.RetrieveMultiple(query);
+                "statecode", ConditionOperator.Equal, 0);   // 0 = Active (Pending Approval or Issued)
+
+            EntityCollection result = ctx.SystemService.RetrieveMultiple(query);
 
             if (result.Entities.Count == 0)
+
             {
+
                 throw new InvalidPluginExecutionException(
-                    "No Pending Approval voucher was found " +
-                    "for this Complaint.");
+
+                    "No active voucher was found for this Complaint.");
+
             }
 
-          
             if (result.Entities.Count > 1)
+
             {
+
                 throw new InvalidPluginExecutionException(
-                    "More than one Pending Approval voucher was " +
-                    "found for this Complaint. Contact the administrator.");
+
+                    "More than one active voucher was found for this Complaint. " +
+
+                    "Contact the administrator.");
+
             }
 
             return result.Entities.First();
+
         }
+
 
         /// Returns the formatted name of a Choice value
         private static string GetChoiceLabel(

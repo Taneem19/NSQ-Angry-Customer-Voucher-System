@@ -1,5 +1,6 @@
 ﻿using Microsoft.Xrm.Sdk;
 using System;
+using System.Linq;
 using Thsn.Plugins.Common;
 
 namespace AngryCustomerVoucherRecoveryPlugins.Complaint
@@ -44,10 +45,24 @@ namespace AngryCustomerVoucherRecoveryPlugins.Complaint
                         ctx.Tracing.Trace("Target is null.");
                         return;
                     }
+                    // Trace the attributes received in the Update Target.
+                    ctx.Tracing.Trace(
+                        "ComplaintEventGuard Target attribute count: {0}",
+                        ctx.Target.Attributes.Count);
 
+                    foreach (string attributeName in ctx.Target.Attributes.Keys)
+                    {
+                        ctx.Tracing.Trace(
+                            "ComplaintEventGuard Target Attribute: {0}",
+                            attributeName);
+                    }
+                    // Allow updates only to Notified.
+                    // The primary key may also appear in the Update Target.
                     bool onlyNotifiedChanged =
-                        ctx.Target.Attributes.Count == 1 &&
-                        ctx.Target.Attributes.Contains(NotifiedColumn);
+                        ctx.Target.Attributes.Contains(NotifiedColumn) &&
+                        ctx.Target.Attributes.Keys.All(attribute =>
+                            attribute == NotifiedColumn ||
+                            attribute == "thsn_complainteventid");
 
                     if (!onlyNotifiedChanged)
                     {
