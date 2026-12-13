@@ -10,6 +10,12 @@
             public const int Rejected = 642870002;
             public const int Expired = 642870003;
         }
+        public static class ComplaintStatusReason
+
+        {
+            public const int Approved = 642870004;   
+        }
+
         public static class ComplaintEventType
         {
             public const int Submitted = 642870000;
