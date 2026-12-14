@@ -87,6 +87,13 @@ namespace AngryCustomerVoucherRecoveryPlugins.Complaint
             ctx.Tracing.Trace("R3. Duplicate check passed");
 
             // ====================================
+            // C15 - Related complaints linked (if any)
+            // ====================================
+
+            ComplaintLinker.Link(ctx.SystemService, pre.LogicalName, pre.Id, customer.Id, booking, ctx.Tracing);
+            ctx.Tracing.Trace("4a. Related complaints linked");
+
+            // ====================================
             // C5 - Severity again
             // ====================================
             ConfigReader config = new ConfigReader(ctx.SystemService);

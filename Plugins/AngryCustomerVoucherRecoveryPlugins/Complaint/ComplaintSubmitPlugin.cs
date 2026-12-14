@@ -83,6 +83,14 @@ namespace AngryCustomerVoucherRecoveryPlugins.Complaint
                 throw new InvalidPluginExecutionException(
                 ComplaintDuplicateCheck.Message(duplicate, booking));
             ctx.Tracing.Trace("4. Duplicate check passed");
+
+            // ====================================
+            // C15 - Related complaints linked (if any)
+            // ====================================
+
+            ComplaintLinker.Link(ctx.SystemService, pre.LogicalName, pre.Id, customer.Id, booking, ctx.Tracing);
+            ctx.Tracing.Trace("4a. Related complaints linked");
+
             // ====================================
             // C5 - Severity
             // ====================================
