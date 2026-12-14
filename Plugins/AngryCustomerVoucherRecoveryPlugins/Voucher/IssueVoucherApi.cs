@@ -218,7 +218,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 Convert.ToInt32(validityDaysValue);
 
 
-            // STEP 12:Calculate Issue Date and Expiry Date.
+            // STEP 11:Calculate Issue Date and Expiry Date.
             DateTime issuedOnUtc =
                     DateTime.UtcNow;
 
@@ -228,7 +228,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
             DateTime expiryDate =
                 issueDate.AddDays(validityDays);
 
-            // STEP 13: Send Only the required changed fields are back to Dataverse
+            // STEP 12: Send Only the required changed fields are back to Dataverse
             Entity voucherUpdate =
                 new Entity(
                     "thsn_voucher",
@@ -278,7 +278,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                         .VoucherStatusReason
                         .Issued);
 
-            // STEP 14:Update the existing Voucher.
+            // STEP 13:Update the existing Voucher.
             // system service, because Voucher Amount is field-secured.
             ctx.SystemService.Update(voucherUpdate);
             ctx.Tracing.Trace(
@@ -287,23 +287,32 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
 
             // STEP 14: Create the Voucher Issued Complaint Event.
 
+            // Create a Voucher Issued Complaint Event.
+            // From Status = Pending Approval
+            // To Status   = Issued
+
             EventWriter.WriteEvent(
-
                 ctx.SystemService,
-
                 complaintReference,
-
                 new OptionSetValue(
-
                     BusinessConstants.ComplaintEventType.VoucherIssued),
-
                 decidedBy,
+
+                // Previous Voucher lifecycle status.
+                fromStatus: new OptionSetValue(
+                    BusinessConstants.ComplaintEventStatus.PendingApproval),
+
+                // New Voucher lifecycle status.
+                toStatus: new OptionSetValue(
+                    BusinessConstants.ComplaintEventStatus.Issued),
 
                 comments: "Voucher issued successfully.",
 
-                voucherRef: new EntityReference("thsn_voucher", voucher.Id));
+                voucherRef: new EntityReference(
+                    "thsn_voucher",
+                    voucher.Id));
 
-            //STEP 16:Return Custom API response properties.
+            //STEP 15:Return Custom API response properties.
 
             ctx.Context.OutputParameters["thsn_Success"] =
                 true;
