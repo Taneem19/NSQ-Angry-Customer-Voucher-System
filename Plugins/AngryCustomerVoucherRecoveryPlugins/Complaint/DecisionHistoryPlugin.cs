@@ -1,98 +1,372 @@
 ﻿using AngryCustomerVoucherRecoveryPlugins.Shared;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Query;
 using System;
+using Thsn.Plugins.Common;
 
-namespace AngryCustomerVoucherRecoveryPlugins.Complaint
+namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
 {
-    public class DecisionHistoryPlugin : IPlugin
+    public class DecisionHistoryPlugin : PluginBase
     {
-        private const int RejectDecision = 100000001;
-        private const int SendBackDecision = 100000002;
+        // ==========================================
+        // COMPLAINT STATUS REASONS
+        // ==========================================
 
-        private const int RejectedEventType = 100000002;
-        private const int SentBackEventType = 100000003;
+        private const int UnderReview = 642870002;
+        private const int InfoRequested = 642870003;
+        private const int Rejected = 642870008;
+        private const int Closed = 642870010;
 
-        public void Execute(IServiceProvider serviceProvider)
+        // ==========================================
+        // SUPERVISOR DECISIONS
+        // ==========================================
+
+        private const int RejectDecision = 1100;
+        private const int SendBackDecision = 1110;
+
+        // ==========================================
+        // CLOSURE REASONS
+        // ==========================================
+
+        private const int VoucherRejectedReason = 2100;
+        private const int SupersededReason = 2400;
+
+        // ==========================================
+        // VOUCHER STATUS REASONS
+        // ==========================================
+
+        private const int VoucherPendingApproval = 1;
+        private const int VoucherRejected = 642870002;
+
+        // ======================
+        // COMPLAINT EVENT TYPES
+        // ======================
+
+        private const int RejectedEventType = 642870002;
+        private const int SentBackEventType = 642870003;
+        private const int ClosedEventType = 642870007;
+
+        // ==========================================
+        // ENTITY AND ATTRIBUTE SCHEMA NAMES
+        // ==========================================
+
+        private const string ComplaintEntity = "thsn_complaint";
+
+        // TODO: Confirm actual Voucher entity logical name.
+        private const string VoucherEntity = "thsn_voucher";
+
+        // TODO: Confirm actual Complaint lookup on Voucher.
+        private const string VoucherComplaintLookup = "thsn_complaintid";
+
+        // ==========================================
+        // MAIN EXECUTION
+        // ==========================================
+
+        protected override void Run(PluginContext ctx)
         {
-            IPluginExecutionContext context =
-                (IPluginExecutionContext)serviceProvider.GetService(
-                    typeof(IPluginExecutionContext));
+            Entity target = ctx.Target;
 
-            if (!context.InputParameters.Contains("Target") ||
-                !(context.InputParameters["Target"] is Entity target))
+            if (target == null)
             {
                 return;
             }
 
-            if (!context.PreEntityImages.Contains("PreImage"))
+            if (ctx.Context.MessageName != "Update" ||
+                ctx.Context.PrimaryEntityName != ComplaintEntity)
             {
                 return;
             }
 
-            Entity preImage = context.PreEntityImages["PreImage"];
+            if (!ctx.Context.PreEntityImages.Contains("PreImage"))
+            {
+                throw new InvalidPluginExecutionException(
+                    "PreImage is required for DecisionHistoryPlugin.");
+            }
+            ITracingService tracing = ctx.Tracing;
+            tracing.Trace("trace started");
+            Entity preImage =
+                ctx.Context.PreEntityImages["PreImage"];
 
-            OptionSetValue newDecision =
-                target.GetAttributeValue<OptionSetValue>("thsn_decision");
+            int oldStatus = GetChoice(
+                preImage,
+                "statuscode");
 
-            if (newDecision == null)
+            int requestedStatus = target.Contains("statuscode")
+                ? GetChoice(target, "statuscode")
+                : oldStatus;
+
+            // ==========================================
+            // C12: INDEPENDENT CLOSURE VALIDATION
+            // ==========================================
+
+            if (requestedStatus == Closed &&
+                oldStatus != Closed)
+            {
+                int closureReason = target.Contains("thsn_closurereason")
+                    ? GetChoice(target, "thsn_closurereason")
+                    : GetChoice(preImage, "thsn_closurereason");
+
+                if (closureReason == 0)
+                {
+                    throw new InvalidPluginExecutionException(
+                        "Closure Reason is mandatory when closing a complaint.");
+                }
+            }
+
+            // No Supervisor decision supplied.
+            if (!target.Contains("thsn_decision"))
             {
                 return;
             }
 
-            OptionSetValue oldDecision =
-                preImage.GetAttributeValue<OptionSetValue>("thsn_decision");
+            int newDecision = GetChoice(
+                target,
+                "thsn_decision");
 
-            if (oldDecision != null &&
-                oldDecision.Value == newDecision.Value)
+            // Approve is handled elsewhere.
+            if (newDecision != RejectDecision &&
+                newDecision != SendBackDecision)
             {
                 return;
             }
 
-            if (newDecision.Value != RejectDecision &&
-                newDecision.Value != SendBackDecision)
+            // ==========================================
+            // VALIDATE CURRENT COMPLAINT STATUS
+            // ==========================================
+
+            if (oldStatus != UnderReview)
             {
-                return;
+                throw new InvalidPluginExecutionException(
+                    "Reject and Send Back are only allowed when the complaint is Under Review.");
             }
 
-            string comments =
-                target.Contains("thsn_decisioncomments")
-                    ? target.GetAttributeValue<string>("thsn_decisioncomments")
-                    : preImage.GetAttributeValue<string>("thsn_decisioncomments");
+            // ==========================================
+            // C11: VALIDATE DECISION COMMENTS
+            // ==========================================
+
+            string comments = target.Contains("thsn_decisioncomments")
+                ? target.GetAttributeValue<string>(
+                    "thsn_decisioncomments")
+                : null;
 
             if (string.IsNullOrWhiteSpace(comments))
             {
                 throw new InvalidPluginExecutionException(
-                    "Comments are mandatory for Reject and Send Back.");
+                    "Decision Comments are mandatory for Reject and Send Back.");
             }
 
-            IOrganizationServiceFactory serviceFactory =
-                (IOrganizationServiceFactory)serviceProvider.GetService(
-                    typeof(IOrganizationServiceFactory));
+            // ==========================================
+            // PROCESS SUPERVISOR DECISION
+            // ==========================================
 
-            IOrganizationService service =
-                serviceFactory.CreateOrganizationService(context.UserId);
+            if (newDecision == SendBackDecision)
+            {
+                ProcessSendBack(
+                    ctx,
+                    target,
+                    comments);
+            }
+            else
+            {
+                ProcessReject(
+                    ctx,
+                    target,
+                    comments);
+            }
 
-            OptionSetValue fromStatus =
-                preImage.GetAttributeValue<OptionSetValue>("thsn_status");
+            // ==========================================
+            // CLEAR PROCESSED DECISION INPUTS
+            // ==========================================
 
-            OptionSetValue toStatus =
-                target.Contains("thsn_status")
-                    ? target.GetAttributeValue<OptionSetValue>("thsn_status")
-                    : fromStatus;
+            target["thsn_decision"] = null;
+            target["thsn_decisioncomments"] = null;
+        }
+
+        // ==========================================
+        // SEND BACK
+        // ==========================================
+
+        private void ProcessSendBack(
+            PluginContext ctx,
+            Entity target,
+            string comments)
+        {
+            // Under Review -> Info Requested
+
+            target["statuscode"] =
+                new OptionSetValue(InfoRequested);
+
+            WriteHistory(
+                ctx,
+                target.Id,
+                SentBackEventType,
+                UnderReview,
+                InfoRequested,
+                comments);
+        }
+
+        // ==========================================
+        // C20 + C23: REJECT AND CLOSE
+        // ==========================================
+
+        private void ProcessReject(
+            PluginContext ctx,
+            Entity target,
+            string comments)
+        {
+            int selectedReason = target.Contains("thsn_closurereason")
+                ? GetChoice(target, "thsn_closurereason")
+                : 0;
+
+            // Only Superseded may be pre-selected.
+            if (selectedReason != 0 &&
+                selectedReason != SupersededReason)
+            {
+                throw new InvalidPluginExecutionException(
+                    "Only Superseded by More Severe Incident may be pre-selected when rejecting.");
+            }
+
+            int finalReason =
+                selectedReason == SupersededReason
+                    ? SupersededReason
+                    : VoucherRejectedReason;
+
+            // Reject the associated Pending Approval voucher.
+            RejectPendingVoucher(
+                ctx,
+                target.Id);
+
+            // Final Complaint status.
+            target["statecode"] =
+                new OptionSetValue(1);
+
+            target["statuscode"] =
+                new OptionSetValue(Closed);
+
+            target["thsn_closurereason"] =
+                new OptionSetValue(finalReason);
+
+            // Logical transition:
+            // Under Review -> Rejected
+            WriteHistory(
+                ctx,
+                target.Id,
+                RejectedEventType,
+                UnderReview,
+                Rejected,
+                comments);
+
+            // Logical transition:
+            // Rejected -> Closed
+            WriteHistory(
+                ctx,
+                target.Id,
+                ClosedEventType,
+                Rejected,
+                Closed,
+                "Complaint closed after Supervisor rejection.");
+        }
+
+        // ==========================================
+        // REJECT PENDING APPROVAL VOUCHER
+        // ==========================================
+
+        private void RejectPendingVoucher(
+            PluginContext ctx,
+            Guid complaintId)
+        {
+            QueryExpression query =
+                new QueryExpression(VoucherEntity)
+                {
+                    ColumnSet = new ColumnSet(
+                        "statuscode",
+                        "statecode")
+                };
+
+            query.Criteria.AddCondition(
+                VoucherComplaintLookup,
+                ConditionOperator.Equal,
+                complaintId);
+
+            query.Criteria.AddCondition(
+                "statuscode",
+                ConditionOperator.Equal,
+                VoucherPendingApproval);
+
+            EntityCollection vouchers =
+                ctx.Service.RetrieveMultiple(query);
+
+            foreach (Entity voucher in vouchers.Entities)
+            {
+                Entity updateVoucher =
+                    new Entity(
+                        VoucherEntity,
+                        voucher.Id);
+
+                updateVoucher["statuscode"] =
+                    new OptionSetValue(VoucherRejected);
+
+                // TODO:
+                // Confirm whether Voucher Rejected belongs to
+                // Active or Inactive state in Dataverse.
+                // Set statecode here if required.
+
+                ctx.Service.Update(updateVoucher);
+            }
+        }
+
+        // ==========================================
+        // COMPLAINT EVENT HISTORY
+        // ==========================================
+
+        private void WriteHistory(
+            PluginContext ctx,
+            Guid complaintId,
+            int eventType,
+            int fromStatus,
+            int toStatus,
+            string comments)
+        {
+            if (eventType < 0)
+            {
+                throw new InvalidPluginExecutionException(
+                    "Configure the Closed Event Type value.");
+            }
 
             EventWriter.WriteEvent(
-                service,
-                new EntityReference("thsn_complaint", target.Id),
-                new OptionSetValue(
-                    newDecision.Value == RejectDecision
-                        ? RejectedEventType
-                        : SentBackEventType),
+                ctx.Service,
+                new EntityReference(
+                    ComplaintEntity,
+                    complaintId),
+                new OptionSetValue(eventType),
                 new EntityReference(
                     "systemuser",
-                    context.InitiatingUserId),
-                fromStatus,
-                toStatus,
+                    ctx.Context.InitiatingUserId),
+                new OptionSetValue(fromStatus),
+                new OptionSetValue(toStatus),
                 comments);
+        }
+
+        // ==========================================
+        // HELPER: READ CHOICE VALUE
+        // ==========================================
+
+        private int GetChoice(
+            Entity entity,
+            string attributeName)
+        {
+            if (entity == null)
+            {
+                return 0;
+            }
+
+            OptionSetValue value =
+                entity.GetAttributeValue<OptionSetValue>(
+                    attributeName);
+
+            return value == null
+                ? 0
+                : value.Value;
         }
     }
 }
