@@ -27,7 +27,20 @@
             public const int Reopened = 642870006;
             public const int Closed = 642870007;
         }
-
+        
+        /// Choice values used by Complaint Event -From Status and To Status columns.
+        public static class ComplaintEventStatus
+        {
+            public const int Submitted = 642870000;
+            public const int UnderReview = 642870001;
+            public const int PendingApproval = 642870002;
+            public const int Approved = 642870003;
+            public const int Closed = 642870004;
+            public const int Draft = 642870005;
+            public const int Rejected = 642870006;
+            public const int InfoRequested = 642870007;
+            public const int Issued = 642870008;
+        }
         // Exact Config Key values stored in the Configuration table
         public static class ConfigurationKey
         {

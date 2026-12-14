@@ -42,7 +42,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 OrganizationRequest request =
                     new OrganizationRequest("thsn_IssueVoucher");
                 request["thsn_Complaint"] =
-                    new EntityReference("thsn_complaint", ctx.Context.PrimaryEntityId);
+                    new EntityReference("thsn_complaints", ctx.Context.PrimaryEntityId);
                 OrganizationResponse response =
 
                     ctx.SystemService.Execute(request);
@@ -54,11 +54,20 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
             }
             catch (Exception ex)
             {
-                // The complaint must stay Approved, so the error is only logged.
+                // Record the complete error in Plugin Trace Logs.
                 ctx.Tracing.Trace(
-                    "Voucher issuance failed. V8 will retry. Reason: {0}",
-                    ex.Message);
+                    "IssueOnApprovedPlugin failed for Complaint {0}. Error: {1}",
+                    ctx.Context.PrimaryEntityId,
+                    ex.ToString());
 
+                // Mark the asynchronous execution as failed.
+                // The Complaint approval remains saved.
+                // V8 can retry issuance while the Voucher is Pending Approval.
+                throw new InvalidPluginExecutionException(
+                    "Automatic voucher issuance failed. " +
+                    "Check the System Job and Plugin Trace Logs. " +
+                    "The Voucher Issuance Retry flow can retry the operation.",
+                    ex);
             }
             ctx.Tracing.Trace("IssueOnApprovedPlugin finished.");
         }
