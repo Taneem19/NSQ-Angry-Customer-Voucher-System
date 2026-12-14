@@ -50,13 +50,13 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
         // ENTITY AND ATTRIBUTE SCHEMA NAMES
         // ==========================================
 
-        private const string ComplaintEntity = "thsn_complaint";
+        private const string ComplaintEntity = "thsn_complaints";
 
         // TODO: Confirm actual Voucher entity logical name.
         private const string VoucherEntity = "thsn_voucher";
 
         // TODO: Confirm actual Complaint lookup on Voucher.
-        private const string VoucherComplaintLookup = "thsn_complaintid";
+        private const string VoucherComplaintLookup = "thsn_linkedcomplaint";
 
         // ==========================================
         // MAIN EXECUTION
