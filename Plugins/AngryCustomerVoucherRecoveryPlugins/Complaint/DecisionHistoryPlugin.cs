@@ -2,6 +2,7 @@
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using System;
+using System.Collections.Generic;
 using Thsn.Plugins.Common;
 
 namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
@@ -173,13 +174,6 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
                     target,
                     comments);
             }
-
-            // ==========================================
-            // CLEAR PROCESSED DECISION INPUTS
-            // ==========================================
-
-            target["thsn_decision"] = null;
-            target["thsn_decisioncomments"] = null;
         }
 
         // ==========================================
@@ -303,13 +297,11 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
                         VoucherEntity,
                         voucher.Id);
 
+                updateVoucher["statecode"] =
+                    new OptionSetValue(1);
+
                 updateVoucher["statuscode"] =
                     new OptionSetValue(VoucherRejected);
-
-                // TODO:
-                // Confirm whether Voucher Rejected belongs to
-                // Active or Inactive state in Dataverse.
-                // Set statecode here if required.
 
                 ctx.Service.Update(updateVoucher);
             }
@@ -318,19 +310,44 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
         // ==========================================
         // COMPLAINT EVENT HISTORY
         // ==========================================
-
         private void WriteHistory(
-            PluginContext ctx,
-            Guid complaintId,
-            int eventType,
-            int fromStatus,
-            int toStatus,
-            string comments)
+    PluginContext ctx,
+    Guid complaintId,
+    int eventType,
+    int fromStatus,
+    int toStatus,
+    string comments)
         {
             if (eventType < 0)
             {
                 throw new InvalidPluginExecutionException(
                     "Configure the Closed Event Type value.");
+            }
+
+            // Map Complaint statuscode -> Complaint Event status
+            var statusMap = new Dictionary<int, int>
+    {
+        { 1, 642870005 },         // Draft
+        { 642870001, 642870000 }, // Submitted
+        { 642870002, 642870001 }, // Under Review
+        { 642870003, 642870007 }, // Info Requested
+        { 642870004, 642870003 }, // Approved
+        { 642870008, 642870006 }, // Rejected
+        { 642870010, 642870004 }  // Closed
+    };
+
+            // Map From Status
+            if (!statusMap.TryGetValue(fromStatus, out int mappedFrom))
+            {
+                throw new InvalidPluginExecutionException(
+                    $"Invalid Complaint From Status: {fromStatus}");
+            }
+
+            // Map To Status
+            if (!statusMap.TryGetValue(toStatus, out int mappedTo))
+            {
+                throw new InvalidPluginExecutionException(
+                    $"Invalid Complaint To Status: {toStatus}");
             }
 
             EventWriter.WriteEvent(
@@ -342,8 +359,8 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
                 new EntityReference(
                     "systemuser",
                     ctx.Context.InitiatingUserId),
-                new OptionSetValue(fromStatus),
-                new OptionSetValue(toStatus),
+                new OptionSetValue(mappedFrom),
+                new OptionSetValue(mappedTo),
                 comments);
         }
 

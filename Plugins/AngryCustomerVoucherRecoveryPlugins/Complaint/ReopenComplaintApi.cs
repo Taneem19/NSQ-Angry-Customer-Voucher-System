@@ -83,7 +83,7 @@ public sealed class ReopenComplaintApi : PluginBase
         if (!canReopen)
         {
             throw new InvalidPluginExecutionException(
-                "Complaint cannot be reopened As ");
+                "Complaint cannot be reopened as Not Eligible, others and Duplicate complaints are not reopenable.");
         }
 
         //-----------------------------------------------------
@@ -140,7 +140,16 @@ public sealed class ReopenComplaintApi : PluginBase
 
         updateComplaint["statuscode"] =
             new OptionSetValue(642870002);
+        updateComplaint["statecode"] =
+    new OptionSetValue(0);
 
+        // CLEAR PROCESSED DECISION INPUTS
+
+
+        updateComplaint["thsn_decision"] = null;
+        updateComplaint["thsn_decisioncomments"] = null;
+        updateComplaint["thsn_closurereason"] = null;
+        updateComplaint["thsn_closurejustification"] = null;
         updateComplaint["thsn_reopenjustification"] =
             justification;
 
@@ -222,6 +231,7 @@ public sealed class ReopenComplaintApi : PluginBase
 
         context.OutputParameters["Message"] =
             "Complaint reopened successfully.";
+
     }
 
     private bool UserHasSupervisorRole(
