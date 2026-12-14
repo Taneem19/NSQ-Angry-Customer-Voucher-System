@@ -27,6 +27,8 @@ function validateComplaintDate(executionContext) {
 // =====================================================================
 // Covers: C1 mandatory fields on submit (CM-02), C3 blocking on Submit,
 // and the Submit command.
+// Required-field errors show on the FIELDS only. The only form-level
+// message is the "wrong status" one.
 // =====================================================================
 var thsn = thsn || {};
 thsn.complaint = thsn.complaint || {};
@@ -34,13 +36,12 @@ thsn.complaint = thsn.complaint || {};
 (function () {
     "use strict";
  
-    
-    var INCIDENT = { DELAY: 642870000, CANCELLATION: 642870001 };                                  
-    var STATUS = { DRAFT: 1, SUBMITTED: 642870001, UNDER_REVIEW: 642870002, INFO_REQUESTED: 642870003 };   
+    var INCIDENT = { DELAY: 642870000, CANCELLATION: 642870001 };
+    var STATUS = { DRAFT: 1, SUBMITTED: 642870001, UNDER_REVIEW: 642870002, INFO_REQUESTED: 642870003 };
  
     // ---- Fields required on every submit (BRD 5.1). label = text shown to the user. ----
     var ALWAYS_REQUIRED = [
-        { name: "thsn_customer",       label: "Customer" },
+        { name: "thsn_customer",         label: "Customer" },
         { name: "thsn_incidenttype",     label: "Incident Type" },
         { name: "thsn_issuesummary",     label: "Issue Summary" },
         { name: "thsn_description",      label: "Description" },
@@ -50,11 +51,11 @@ thsn.complaint = thsn.complaint || {};
         { name: "thsn_flightnumber",     label: "Flight Number" }
     ];
     // Needed only for one incident type each.
-    var DELAY_FIELD  = { name: "thsn_delaydurationhours",      label: "Delay Duration (hours)" };
+    var DELAY_FIELD  = { name: "thsn_delaydurationhours", label: "Delay Duration (hours)" };
     var CANCEL_FIELD = { name: "thsn_alternateflightofferedwithin24hours", label: "Alternate Flight Offered Within 24 Hours" };
  
-    var SUMMARY_ID = "thsn_c1_summary";   // id of the form-level message
-    var FIELD_ID_PREFIX = "thsn_c1_";     // id prefix of the field-level messages
+    var STATUS_MESSAGE_ID = "thsn_submit_status";   // the only form-level message
+    var FIELD_ID_PREFIX = "thsn_c1_";               // id prefix of the field-level messages
  
     // True when a value is really missing. 0 is a valid Delay Duration, so no "!value" tests.
     function isEmpty(value) {
@@ -74,15 +75,16 @@ thsn.complaint = thsn.complaint || {};
  
     // ---------------------------------------------------------------
     // C1 (+ C3 on submit): returns true when the complaint may be submitted.
-    // Called only by onSubmit.
+    // Shows messages on the fields only.
     // ---------------------------------------------------------------
     thsn.complaint.validateSubmit = function (formContext) {
-        // 1. Remove old messages so the user never sees stale errors.
+        // 1. Remove old field messages so the user never sees stale errors.
         ALWAYS_REQUIRED.concat([DELAY_FIELD, CANCEL_FIELD]).forEach(function (f) {
+
             var control = formContext.getControl(f.name);
             if (control) { control.clearNotification(FIELD_ID_PREFIX + f.name); }
         });
-        formContext.ui.clearFormNotification(SUMMARY_ID);
+        formContext.ui.clearFormNotification(STATUS_MESSAGE_ID);
  
         // 2. Build the list of fields needed for this incident type.
         var required = ALWAYS_REQUIRED.slice();
@@ -91,33 +93,31 @@ thsn.complaint = thsn.complaint || {};
         if (type === INCIDENT.CANCELLATION) { required.push(CANCEL_FIELD); }
  
         // 3. Find the missing ones and mark each field.
-        var missing = [];
+        var firstMissing = null;
         required.forEach(function (f) {
             var attribute = formContext.getAttribute(f.name);
             if (attribute && isEmpty(attribute.getValue())) {
-                missing.push(f.label);
                 var control = formContext.getControl(f.name);
                 if (control) {
                     control.setNotification(f.label + " is required to submit.", FIELD_ID_PREFIX + f.name);
+                    if (firstMissing === null) { firstMissing = control; }
                 }
             }
         });
  
-        // 4. A future Complaint Date also blocks Submit.
+       // 4. A future Complaint Date also blocks Submit (message shows on the field).
         var futureDate = isFutureDate(formContext.getAttribute("thsn_complaintdate").getValue());
         if (futureDate) {
-            // reuse her function so the field shows her message
             validateComplaintDate({ getFormContext: function () { return formContext; } });
         }
  
-        // 5. One summary message, then block.
-        if (missing.length > 0 || futureDate) {
-            var text = [];
-            if (missing.length > 0) {
-                text.push("Please complete the required fields before submitting: " + missing.join(", ") + ".");
-            }
-            if (futureDate) { text.push("Complaint Date cannot be in the future."); }
-            formContext.ui.setFormNotification(text.join(" "), "ERROR", SUMMARY_ID);
+        // 4b. Format checks on Booking Reference, Flight Number, Summary and Description
+        var textOk = thsn.complaint.checkAllText(formContext);
+ 
+        // 5. Block the submit. Move the user to the first problem field
+        //    (this also switches to its tab if it is on another tab).
+        if (firstMissing !== null || futureDate || !textOk) {
+            if (firstMissing !== null) { firstMissing.setFocus(); }
             return false;
         }
         return true;
@@ -139,18 +139,21 @@ thsn.complaint = thsn.complaint || {};
             return;
         }
  
-        if (!thsn.complaint.validateSubmit(formContext)) { return; }  
+        if (!thsn.complaint.validateSubmit(formContext)) { return; }
+ 
         var status = formContext.getAttribute("statuscode");
         var current = status.getValue();
         if (current !== STATUS.DRAFT && current !== STATUS.INFO_REQUESTED) {
+            // The only form-level message
             formContext.ui.setFormNotification(
-                "This complaint can no longer be submitted from its current status.", "ERROR", SUMMARY_ID);
+                "This complaint can no longer be submitted from its current status.",
+                "ERROR", STATUS_MESSAGE_ID);
             return;
         }
  
         status.setValue(current === STATUS.INFO_REQUESTED ? STATUS.UNDER_REVIEW : STATUS.SUBMITTED);
-        status.setSubmitMode("always");       
-        formContext.data.save();               
+        status.setSubmitMode("always");
+        formContext.data.save();
     };
 })();
 
@@ -217,6 +220,112 @@ thsn.complaint = thsn.complaint || {};
         formContext.data.entity.addOnPostSave(function () {
             applyLocks(formContext);
         });
+    };
+})();
+
+// =====================================================================
+// BASIC FIELD VALIDATION
+// Booking Reference, Flight Number, Issue Summary, Description
+// Each check returns true when the value is fine (or empty).
+// =====================================================================
+(function () {
+    "use strict";
+ 
+    // ---- Rules ----
+    var BOOKING_PATTERN = /^[A-Z0-9]{5,8}$/;               // 5 to 8 letters or numbers
+    var FLIGHT_PATTERN = /^[A-Z0-9]{2}[0-9]{1,4}[A-Z]?$/;  // airline code + 1 to 4 digits
+    var SUMMARY_MIN = 5;
+    var DESCRIPTION_MIN = 20;
+ 
+    // ---- Show or clear a message on a field ----
+    function setError(formContext, field, id, message) {
+        var control = formContext.getControl(field);
+        control.clearNotification(id);
+        if (message) {
+            control.setNotification(message, id);
+            return false;
+        }
+        return true;
+    }
+ 
+    // ---- Booking Reference ----
+    function checkBooking(formContext) {
+        var attribute = formContext.getAttribute("thsn_bookingreference");
+        var value = attribute.getValue();
+        if (!value) { return setError(formContext, "thsn_bookingreference", "booking", null); }
+ 
+        // Fix what is safe: remove spaces and dashes, use capital letters
+        var clean = value.replace(/[\s-]/g, "").toUpperCase();
+        attribute.setValue(clean);
+ 
+        var message = null;
+        if (!BOOKING_PATTERN.test(clean)) {
+            message = "Booking Reference must be 5 to 8 letters or numbers, with no symbols. Example: AB123";
+        }
+        return setError(formContext, "thsn_bookingreference", "booking", message);
+    }
+ 
+    // ---- Flight Number ----
+    function checkFlight(formContext) {
+        var attribute = formContext.getAttribute("thsn_flightnumber");
+        var value = attribute.getValue();
+        if (!value) { return setError(formContext, "thsn_flightnumber", "flight", null); }
+ 
+        var clean = value.replace(/[\s-]/g, "").toUpperCase();
+        attribute.setValue(clean);
+ 
+        var message = null;
+        if (!FLIGHT_PATTERN.test(clean)) {
+            message = "Flight Number must be the airline code followed by digits, with no symbols. Example: AI202";
+        }
+        return setError(formContext, "thsn_flightnumber", "flight", message);
+    }
+ 
+    // ---- Issue Summary ----
+    function checkSummary(formContext) {
+        var attribute = formContext.getAttribute("thsn_issuesummary");
+        var value = attribute.getValue();
+        if (!value) { return setError(formContext, "thsn_issuesummary", "summary", null); }
+ 
+        var clean = value.trim();
+        attribute.setValue(clean);
+ 
+        var message = null;
+        if (clean.length < SUMMARY_MIN || !/[A-Za-z]/.test(clean)) {
+            message = "Please describe the problem in a few words. Example: Flight delayed by 5 hours";
+        }
+        return setError(formContext, "thsn_issuesummary", "summary", message);
+    }
+ 
+    // ---- Description ----
+    function checkDescription(formContext) {
+        var attribute = formContext.getAttribute("thsn_description");
+        var value = attribute.getValue();
+        if (!value) { return setError(formContext, "thsn_description", "description", null); }
+ 
+        var clean = value.trim();
+        attribute.setValue(clean);
+ 
+        var message = null;
+        if (clean.length < DESCRIPTION_MIN || !/[A-Za-z]/.test(clean)) {
+            message = "Please add more detail about what happened (at least 20 characters).";
+        }
+        return setError(formContext, "thsn_description", "description", message);
+    }
+ 
+    // ---- Form events (OnChange, pass execution context as first parameter) ----
+    thsn.complaint.validateBookingReference = function (ctx) { checkBooking(ctx.getFormContext()); };
+    thsn.complaint.validateFlightNumber     = function (ctx) { checkFlight(ctx.getFormContext()); };
+    thsn.complaint.validateIssueSummary     = function (ctx) { checkSummary(ctx.getFormContext()); };
+    thsn.complaint.validateDescription      = function (ctx) { checkDescription(ctx.getFormContext()); };
+ 
+    // ---- Used by Submit: true when all four are fine ----
+    thsn.complaint.checkAllText = function (formContext) {
+        var booking = checkBooking(formContext);
+        var flight = checkFlight(formContext);
+        var summary = checkSummary(formContext);
+        var description = checkDescription(formContext);
+        return booking && flight && summary && description;
     };
 })();
  
