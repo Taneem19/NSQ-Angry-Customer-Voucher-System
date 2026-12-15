@@ -160,7 +160,7 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
                 string.IsNullOrWhiteSpace(comments))
             {
                 throw new InvalidPluginExecutionException(
-                    "Decision Comments are mandatory for Reject and Send Back.");
+                    "New Decision Comments are mandatory for Reject and Send Back.");
             }
             // ==========================================
             // POPULATE DECISION DETAILS
@@ -504,7 +504,7 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
             }
 
             EventWriter.WriteEvent(
-                ctx.Service,
+                ctx.SystemService,
                 new EntityReference(ComplaintEntity, complaintId),
                 new OptionSetValue(eventType),
                 new EntityReference(
