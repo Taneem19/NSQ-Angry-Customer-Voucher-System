@@ -59,7 +59,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Complaint
             string booking = Get<string>(target, pre, "thsn_bookingreference");
             OptionSetValue incident = Get<OptionSetValue>(target, pre, "thsn_incidenttype");
             decimal? delayHours = Get<decimal?>(target, pre, "thsn_delaydurationhours");
-            bool? alternate = Get<bool?>(target, pre, "thsn_alternateflight");
+            bool? alternate = Get<bool?>(target, pre, "thsn_alternateflightofferedwithin24hours");
             OptionSetValue overridden = Get<OptionSetValue>(target, pre, "thsn_overriddenseverity");
 
             if (customer == null || incident == null || string.IsNullOrWhiteSpace(booking))
