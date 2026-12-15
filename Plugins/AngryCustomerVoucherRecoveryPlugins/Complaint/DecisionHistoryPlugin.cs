@@ -1,4 +1,5 @@
 ﻿using AngryCustomerVoucherRecoveryPlugins.Shared;
+using AngryCustomerVoucherRecoveryPlugins.Voucher;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
 using System;
@@ -17,6 +18,8 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
         private const int InfoRequested = 642870003;
         private const int Rejected = 642870008;
         private const int Closed = 642870010;
+        private const int Approved = 642870004;
+
 
         // ==========================================
         // SUPERVISOR DECISIONS
@@ -24,6 +27,7 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
 
         private const int RejectDecision = 1100;
         private const int SendBackDecision = 1110;
+        private const int ApproveDecision = 1000;
 
         // ==========================================
         // CLOSURE REASONS
@@ -46,6 +50,7 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
         private const int RejectedEventType = 642870002;
         private const int SentBackEventType = 642870003;
         private const int ClosedEventType = 642870007;
+        private const int ApprovedEventType = 642870001;
 
         // ==========================================
         // ENTITY AND ATTRIBUTE SCHEMA NAMES
@@ -124,8 +129,9 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
                 target,
                 "thsn_decision");
 
-            // Approve is handled elsewhere.
-            if (newDecision != RejectDecision &&
+
+            if (newDecision != ApproveDecision &&
+                newDecision != RejectDecision &&
                 newDecision != SendBackDecision)
             {
                 return;
@@ -138,7 +144,7 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
             if (oldStatus != UnderReview)
             {
                 throw new InvalidPluginExecutionException(
-                    "Reject and Send Back are only allowed when the complaint is Under Review.");
+                    "Supervisor decisions are only allowed when the complaint is Under Review.");
             }
 
             // ==========================================
@@ -150,7 +156,8 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
                     "thsn_decisioncomments")
                 : null;
 
-            if (string.IsNullOrWhiteSpace(comments))
+            if (newDecision != ApproveDecision &&
+                string.IsNullOrWhiteSpace(comments))
             {
                 throw new InvalidPluginExecutionException(
                     "Decision Comments are mandatory for Reject and Send Back.");
@@ -160,7 +167,14 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
             // PROCESS SUPERVISOR DECISION
             // ==========================================
 
-            if (newDecision == SendBackDecision)
+            if (newDecision == ApproveDecision)
+            {
+                ProcessApprove(
+                    ctx,
+                    target,
+                    comments);
+            }
+            else if (newDecision == SendBackDecision)
             {
                 ProcessSendBack(
                     ctx,
@@ -174,6 +188,101 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
                     target,
                     comments);
             }
+        }
+
+        // ==========================================
+        // APPROVE COMPLAINT
+        // ==========================================
+
+        private void ProcessApprove(
+            PluginContext ctx,
+            Entity target,
+            string comments)
+        {
+            // C21: Validate existing lower-severity Issued vouchers.
+            ApprovalGuard.Check(
+                ctx.Service,
+                ctx.Tracing,
+                target.Id);
+
+            // Find the Pending Approval voucher.
+            Entity voucher = GetPendingApprovalVoucher(
+                ctx,
+                target.Id);
+
+            // Update approval details on Voucher.
+            Entity updateVoucher = new Entity(
+                VoucherEntity,
+                voucher.Id);
+
+            updateVoucher["thsn_approvedby"] =
+                new EntityReference(
+                    "systemuser",
+                    ctx.Context.InitiatingUserId);
+
+            updateVoucher["thsn_approvaldate"] =
+                DateTime.UtcNow;
+
+            updateVoucher["thsn_approvalcomments"] =
+                comments;
+
+            ctx.Service.Update(updateVoucher);
+
+            // Under Review -> Approved
+            target["statuscode"] =
+                new OptionSetValue(Approved);
+
+            // Create Approved Complaint Event.
+            WriteHistory(
+                ctx,
+                target.Id,
+                ApprovedEventType,
+                UnderReview,
+                Approved,
+                comments);
+        }
+
+        // ==========================================
+        // GET PENDING APPROVAL VOUCHER
+        // ==========================================
+
+        private Entity GetPendingApprovalVoucher(
+            PluginContext ctx,
+            Guid complaintId)
+        {   
+            QueryExpression query =
+                new QueryExpression(VoucherEntity)
+                {
+                    ColumnSet = new ColumnSet("statuscode"),
+                    TopCount = 2
+                };
+
+            query.Criteria.AddCondition(
+                VoucherComplaintLookup,
+                ConditionOperator.Equal,
+                complaintId);
+
+            query.Criteria.AddCondition(
+                "statuscode",
+                ConditionOperator.Equal,
+                VoucherPendingApproval);
+
+            EntityCollection vouchers =
+                ctx.Service.RetrieveMultiple(query);
+
+            if (vouchers.Entities.Count == 0)
+            {
+                throw new InvalidPluginExecutionException(
+                    "No Pending Approval voucher exists for this complaint.");
+            }
+
+            if (vouchers.Entities.Count > 1)
+            {
+                throw new InvalidPluginExecutionException(
+                    "Multiple Pending Approval vouchers found for this complaint.");
+            }
+
+            return vouchers.Entities[0];
         }
 
         // ==========================================
