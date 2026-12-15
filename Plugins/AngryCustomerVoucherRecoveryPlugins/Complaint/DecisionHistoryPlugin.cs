@@ -162,7 +162,15 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
                 throw new InvalidPluginExecutionException(
                     "Decision Comments are mandatory for Reject and Send Back.");
             }
+            // ==========================================
+            // POPULATE DECISION DETAILS
+            // ==========================================
 
+            target["thsn_decidedby"] = new EntityReference(
+                "systemuser",
+                ctx.Context.InitiatingUserId);
+
+            target["thsn_decidedon"] = DateTime.UtcNow;
             // ==========================================
             // PROCESS SUPERVISOR DECISION
             // ==========================================
