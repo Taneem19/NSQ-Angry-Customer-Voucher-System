@@ -11,14 +11,19 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
         // Table logical name
         private const string VoucherTable = "thsn_voucher";
 
-        // Voucher status values
+        // Voucher state values
+        private const int ActiveState = 0;
+        private const int InactiveState = 1;
+
+        // Voucher status reason values
         private const int IssuedStatus = 642870001;
         private const int CancelledStatus = 2;
 
         // Complaint Event Type: Voucher Cancelled
         private const int VoucherCancelledEventType = 642870005;
 
-        // Custom API request parameter names
+        // Custom API name and request parameters
+        private const string ApiName = "thsn_CancelVoucherV2";
         private const string VoucherIdParameter = "VoucherId2";
         private const string JustificationParameter = "Justification";
 
@@ -30,15 +35,15 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                     "CancelVoucherPlugin V2 started.");
 
                 // Step 1: Verify Custom API message
-                if (ctx.Context.MessageName != "thsn_CancelVoucherV2")
+                if (ctx.Context.MessageName != ApiName)
                 {
                     ctx.Tracing.Trace(
-                        "Different message. Plugin skipped.");
+                        "Different API message. Plugin skipped.");
 
                     return;
                 }
 
-                // Step 2: Check VoucherId2 parameter
+                // Step 2: Validate VoucherId2
                 if (!ctx.Context.InputParameters.Contains(
                     VoucherIdParameter))
                 {
@@ -46,11 +51,9 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                         "VoucherId2 is required.");
                 }
 
-                // Get Voucher ID
                 object voucherParameter =
                     ctx.Context.InputParameters[VoucherIdParameter];
 
-                // Validate GUID type
                 if (!(voucherParameter is Guid))
                 {
                     throw new InvalidPluginExecutionException(
@@ -59,7 +62,6 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
 
                 Guid voucherId = (Guid)voucherParameter;
 
-                // Check empty GUID
                 if (voucherId == Guid.Empty)
                 {
                     throw new InvalidPluginExecutionException(
@@ -69,7 +71,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 ctx.Tracing.Trace(
                     "VoucherId2 validated successfully.");
 
-                // Step 3: Get cancellation justification
+                // Step 3: Validate cancellation justification
                 string justification = "";
 
                 if (ctx.Context.InputParameters.Contains(
@@ -80,7 +82,6 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                             JustificationParameter]?.ToString();
                 }
 
-                // Validate justification
                 if (string.IsNullOrWhiteSpace(justification))
                 {
                     throw new InvalidPluginExecutionException(
@@ -92,11 +93,12 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 ctx.Tracing.Trace(
                     "Cancellation justification validated.");
 
-                // Step 4: Retrieve Voucher record
+                // Step 4: Retrieve Voucher
                 Entity voucher = ctx.SystemService.Retrieve(
                     VoucherTable,
                     voucherId,
                     new ColumnSet(
+                        "statecode",
                         "statuscode",
                         "thsn_vouchernumber",
                         "thsn_linkedcomplaint"
@@ -110,14 +112,21 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 }
 
                 ctx.Tracing.Trace(
-                    "Voucher record retrieved successfully.");
+                    "Voucher retrieved successfully.");
 
-                // Step 5: Check Voucher status
+                // Step 5: Check Voucher state and status
+                OptionSetValue state =
+                    voucher.GetAttributeValue<OptionSetValue>(
+                        "statecode");
+
                 OptionSetValue status =
                     voucher.GetAttributeValue<OptionSetValue>(
                         "statuscode");
 
-                if (status == null ||
+                // Voucher must be Active and Issued
+                if (state == null ||
+                    state.Value != ActiveState ||
+                    status == null ||
                     status.Value != IssuedStatus)
                 {
                     throw new InvalidPluginExecutionException(
@@ -125,7 +134,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 }
 
                 ctx.Tracing.Trace(
-                    "Voucher status is Issued.");
+                    "Voucher is Active and Issued.");
 
                 // Step 6: Get linked Complaint
                 EntityReference complaintRef =
@@ -139,24 +148,37 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                         "Voucher has no linked Complaint.");
                 }
 
-                ctx.Tracing.Trace(
-                    "Linked Complaint found.");
+                if (complaintRef.LogicalName != "thsn_complaint")
+                {
+                    throw new InvalidPluginExecutionException(
+                        "Voucher has an invalid Complaint reference.");
+                }
 
-                // Step 7: Update Voucher
+                ctx.Tracing.Trace(
+                    "Linked Complaint validated.");
+
+                // Step 7: Prepare Voucher update
                 Entity updateVoucher =
                     new Entity(VoucherTable, voucherId);
 
-                // Set status to Cancelled
+                // IMPORTANT FIX:
+                // Cancelled belongs to the Inactive state.
+
+                // Change Voucher state to Inactive
+                updateVoucher["statecode"] =
+                    new OptionSetValue(InactiveState);
+
+                // Change Status Reason to Cancelled
                 updateVoucher["statuscode"] =
                     new OptionSetValue(CancelledStatus);
 
-                // Record who cancelled the Voucher
+                // Record the user who cancelled the Voucher
                 updateVoucher["thsn_cancelledby"] =
                     new EntityReference(
                         "systemuser",
                         ctx.Context.InitiatingUserId);
 
-                // Record cancellation date
+                // Record cancellation date and time
                 updateVoucher["thsn_cancelledon"] =
                     DateTime.UtcNow;
 
@@ -164,12 +186,16 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 updateVoucher["thsn_cancellationjustification"] =
                     justification;
 
+                // Step 8: Update Voucher
                 ctx.SystemService.Update(updateVoucher);
 
                 ctx.Tracing.Trace(
-                    "Voucher updated to Cancelled.");
+                    "Voucher state changed to Inactive.");
 
-                // Step 8: Create Complaint Event
+                ctx.Tracing.Trace(
+                    "Voucher status changed to Cancelled.");
+
+                // Step 9: Create Complaint Event
                 EventWriter.WriteEvent(
                     ctx.SystemService,
                     complaintRef,
@@ -187,7 +213,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 ctx.Tracing.Trace(
                     "Voucher cancellation Complaint Event created.");
 
-                // Step 9: Set Custom API response
+                // Step 10: Set Custom API response
                 ctx.Context.OutputParameters["Success"] = true;
 
                 ctx.Context.OutputParameters["Message"] =
@@ -203,7 +229,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
             }
             catch (InvalidPluginExecutionException)
             {
-                // Keep business validation errors unchanged
+                // Preserve business validation messages
                 throw;
             }
             catch (Exception ex)
