@@ -242,12 +242,13 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
 
             // Create Approved Complaint Event.
             WriteHistory(
-                ctx,
-                target.Id,
-                ApprovedEventType,
-                UnderReview,
-                Approved,
-                comments);
+             ctx,
+             target.Id,
+             ApprovedEventType,
+             UnderReview,
+             Approved,
+             comments,
+             voucher.ToEntityReference());
         }
 
         // ==========================================
@@ -296,14 +297,44 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
         // ==========================================
         // SEND BACK
         // ==========================================
-
-        private void ProcessSendBack(
-            PluginContext ctx,
-            Entity target,
-            string comments)
+        private EntityReference GetOptionalVoucher(
+    PluginContext ctx,
+    Guid complaintId)
         {
-            // Under Review -> Info Requested
+            QueryExpression query =
+                new QueryExpression(VoucherEntity)
+                {
+                    ColumnSet = new ColumnSet(false),
+                    TopCount = 1
+                };
 
+            query.Criteria.AddCondition(
+                VoucherComplaintLookup,
+                ConditionOperator.Equal,
+                complaintId);
+
+            query.Criteria.AddCondition(
+                "statuscode",
+                ConditionOperator.Equal,
+                VoucherPendingApproval);
+
+            EntityCollection vouchers =
+                ctx.Service.RetrieveMultiple(query);
+
+            return vouchers.Entities.Count > 0
+                ? vouchers.Entities[0].ToEntityReference()
+                : null;
+        }
+        private void ProcessSendBack(
+    PluginContext ctx,
+    Entity target,
+    string comments)
+        {
+            // Find associated voucher, if available.
+            EntityReference voucherRef =
+                GetOptionalVoucher(ctx, target.Id);
+
+            // Under Review -> Info Requested
             target["statuscode"] =
                 new OptionSetValue(InfoRequested);
 
@@ -313,7 +344,8 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
                 SentBackEventType,
                 UnderReview,
                 InfoRequested,
-                comments);
+                comments,
+                voucherRef);
         }
 
         // ==========================================
@@ -343,9 +375,8 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
                     : VoucherRejectedReason;
 
             // Reject the associated Pending Approval voucher.
-            RejectPendingVoucher(
-                ctx,
-                target.Id);
+            EntityReference voucherRef =
+                RejectPendingVoucher(ctx, target.Id);
 
             // Final Complaint status.
             target["statecode"] =
@@ -382,7 +413,7 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
         // REJECT PENDING APPROVAL VOUCHER
         // ==========================================
 
-        private void RejectPendingVoucher(
+        private EntityReference RejectPendingVoucher(
             PluginContext ctx,
             Guid complaintId)
         {
@@ -422,18 +453,23 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
 
                 ctx.Service.Update(updateVoucher);
             }
+
+            return vouchers.Entities.Count > 0
+                ? vouchers.Entities[0].ToEntityReference()
+                : null;
         }
 
         // ==========================================
         // COMPLAINT EVENT HISTORY
         // ==========================================
         private void WriteHistory(
-    PluginContext ctx,
-    Guid complaintId,
-    int eventType,
-    int fromStatus,
-    int toStatus,
-    string comments)
+            PluginContext ctx,
+            Guid complaintId,
+            int eventType,
+            int fromStatus,
+            int toStatus,
+            string comments,
+            EntityReference voucherRef = null)
         {
             if (eventType < 0)
             {
@@ -469,16 +505,15 @@ namespace THSN.AngryCustomerRecoveryVoucherSystem.Plugins
 
             EventWriter.WriteEvent(
                 ctx.Service,
-                new EntityReference(
-                    ComplaintEntity,
-                    complaintId),
+                new EntityReference(ComplaintEntity, complaintId),
                 new OptionSetValue(eventType),
                 new EntityReference(
                     "systemuser",
                     ctx.Context.InitiatingUserId),
                 new OptionSetValue(mappedFrom),
                 new OptionSetValue(mappedTo),
-                comments);
+                comments,
+                voucherRef);
         }
 
         // ==========================================
