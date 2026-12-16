@@ -4,7 +4,7 @@ ReopenComplaint.execute = async function (primaryControl) {
     try {
         var formContext = primaryControl;
 
-        var ComplaintId = ComplaintId = Xrm.Page.data.entity.getId();
+        var ComplaintId =  Xrm.Page.data.entity.getId();
 
         if (!ComplaintId) {
             await Xrm.Navigation.openAlertDialog({
@@ -48,9 +48,24 @@ ReopenComplaint.execute = async function (primaryControl) {
                 body: JSON.stringify(requestBody)
             });
 
-        if (!response.ok) {
-            throw new Error(await response.text());
+       if (!response.ok) {
+
+        var errorResponse = await response.text();
+        var errorMessage = "Unable to reopen the complaint.";
+
+        try {
+            var parsedError = JSON.parse(errorResponse);
+
+            if (parsedError.error && parsedError.error.message) {
+                errorMessage = parsedError.error.message;
+            }
         }
+        catch (parseError) {
+            console.error("Error parsing API response:", errorResponse);
+        }
+
+        throw new Error(errorMessage);
+    }
 
         var result = await response.json();
 
@@ -70,8 +85,12 @@ ReopenComplaint.execute = async function (primaryControl) {
     }
     catch (error) {
 
-        await Xrm.Navigation.openErrorDialog({
-            message: error.message
-        });
+    console.error("Reopen Complaint Error:", error);
+
+    await Xrm.Navigation.openAlertDialog({
+        title: "Unable to Reopen Complaint",
+        text: error.message || "An unexpected error occurred.",
+        confirmButtonLabel: "OK"
+    });
     }
-};
+}
