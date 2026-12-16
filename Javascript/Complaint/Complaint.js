@@ -27,8 +27,12 @@ function validateComplaintDate(executionContext) {
 // =====================================================================
 // Covers: C1 mandatory fields on submit (CM-02), C3 blocking on Submit,
 // and the Submit command.
-// Required-field errors show on the FIELDS only. The only form-level
-// message is the "wrong status" one.
+//
+// How the messages work:
+//  - Missing required fields: one pop-up that lists them (Submit is blocked,
+//    Save is NOT blocked, so a Draft can always be saved).
+//  - Wrong status for Submit: one form-level message.
+//  - Wrong format / future date: red message on the field (blocks Save too).
 // =====================================================================
 var thsn = thsn || {};
 thsn.complaint = thsn.complaint || {};
@@ -59,7 +63,6 @@ thsn.complaint.ALTERNATE_FLIGHT_FIELD = "thsn_alternateflightofferedwithin24hour
     var CANCEL_FIELD = { name: thsn.complaint.ALTERNATE_FLIGHT_FIELD, label: "Alternate Flight Offered Within 24 Hours" };
 
     var STATUS_MESSAGE_ID = "thsn_submit_status"; // the only form-level message
-    var FIELD_ID_PREFIX = "thsn_c1_";             // id prefix of the field-level messages
 
     // True when a value is really missing. 0 and "No" (false) are valid, so no "!value" tests.
     function isEmpty(value) {
@@ -77,30 +80,12 @@ thsn.complaint.ALTERNATE_FLIGHT_FIELD = "thsn_alternateflightofferedwithin24hour
         return date > today;
     }
 
-    // Removes the "required" messages of C1 (field level) and the wrong-status message.
-    function clearRequiredMessages(formContext) {
-        ALWAYS_REQUIRED.concat([DELAY_FIELD, CANCEL_FIELD]).forEach(function (f) {
-            var control = formContext.getControl(f.name);
-            if (control) { control.clearNotification(FIELD_ID_PREFIX + f.name); }
-        });
-        formContext.ui.clearFormNotification(STATUS_MESSAGE_ID);
-    }
-
     // ---------------------------------------------------------------
     // C1 (+ C3 on submit): returns true when the complaint may be submitted.
-    // Shows messages on the fields only.
     // ---------------------------------------------------------------
-
-    // Removes the "required" error of a field as soon as the user changes it
-    function clearFieldError(executionContext) {
-        var attribute = executionContext.getEventSource();
-        var control = executionContext.getFormContext().getControl(attribute.getName());
-        if (control) { control.clearNotification(FIELD_ID_PREFIX + attribute.getName()); }
-    }
-    
     thsn.complaint.validateSubmit = function (formContext) {
-        // 1. Remove old field messages so the user never sees stale errors.
-        clearRequiredMessages(formContext);
+        // 1. Remove the old "wrong status" message.
+        formContext.ui.clearFormNotification(STATUS_MESSAGE_ID);
 
         // 2. Build the list of fields needed for this incident type.
         var required = ALWAYS_REQUIRED.slice();
@@ -108,18 +93,15 @@ thsn.complaint.ALTERNATE_FLIGHT_FIELD = "thsn_alternateflightofferedwithin24hour
         if (type === INCIDENT.DELAY) { required.push(DELAY_FIELD); }
         if (type === INCIDENT.CANCELLATION) { required.push(CANCEL_FIELD); }
 
-        // 3. Find the missing ones and mark each field.
+        // 3. Find the missing fields. No red field errors here,
+        //    so the user can still save the Draft.
+        var missing = [];
         var firstMissing = null;
         required.forEach(function (f) {
             var attribute = formContext.getAttribute(f.name);
             if (attribute && isEmpty(attribute.getValue())) {
-                var control = formContext.getControl(f.name);
-                 if (control) {
-                control.setNotification(f.label + " is required to submit.", FIELD_ID_PREFIX + f.name);
-                attribute.removeOnChange(clearFieldError);   // new
-                attribute.addOnChange(clearFieldError);      // new
-                if (firstMissing === null) { firstMissing = control; }
-            }
+                missing.push(f.label);
+                if (firstMissing === null) { firstMissing = formContext.getControl(f.name); }
             }
         });
 
@@ -132,24 +114,28 @@ thsn.complaint.ALTERNATE_FLIGHT_FIELD = "thsn_alternateflightofferedwithin24hour
         // 4b. Format checks on Booking Reference, Flight Number, Summary and Description
         var textOk = thsn.complaint.checkAllText(formContext);
 
-        // 5. Block the submit. Move the user to the first problem field
-        //    (this also switches to its tab if it is on another tab).
-        if (firstMissing !== null || futureDate || !textOk) {
-            if (firstMissing !== null) { firstMissing.setFocus(); }
+        // 5. Block the submit and tell the user what is missing.
+        if (missing.length > 0) {
+            Xrm.Navigation.openAlertDialog({
+                title: "Cannot submit yet",
+                text: "Please fill in these fields before submitting:\n\n• " + missing.join("\n• ")
+            }).then(function () {
+                if (firstMissing) { firstMissing.setFocus(); } // also opens its tab
+            });
+        }
+
+        if (missing.length > 0 || futureDate || !textOk) {
             return false;
         }
         return true;
     };
 
     // ---------------------------------------------------------------
-    // Form OnSave (pass execution context as first parameter, first in the list).
-    // Removes the red "required" errors left by a failed Submit, so a plain
-    // Save of the Draft can go through. Format errors (booking, flight, ...)
-    // are not removed here: wrong data must still be fixed before saving.
+    // Form OnSave: no longer needed. Remove it from the form's On Save list.
+    // (Kept as a harmless function so an old registration cannot cause an error.)
     // ---------------------------------------------------------------
     thsn.complaint.clearSubmitErrors = function (executionContext) {
-        var formContext = executionContext.getFormContext();
-        clearRequiredMessages(formContext);
+        executionContext.getFormContext().ui.clearFormNotification(STATUS_MESSAGE_ID);
     };
 
     // ---------------------------------------------------------------
@@ -162,9 +148,12 @@ thsn.complaint.ALTERNATE_FLIGHT_FIELD = "thsn_alternateflightofferedwithin24hour
 
         // New record: save first (the create plugin forces Draft), then submit.
         if (!formContext.data.entity.getId()) {
-            formContext.data.save().then(function () {
-                if (formContext.data.entity.getId()) { thsn.complaint.onSubmit(formContext); }
-            });
+            formContext.data.save().then(
+                function () {
+                    if (formContext.data.entity.getId()) { thsn.complaint.onSubmit(formContext); }
+                },
+                function () { /* the form showed the reason, nothing more to do */ }
+            );
             return;
         }
 
@@ -214,7 +203,7 @@ thsn.complaint.ALTERNATE_FLIGHT_FIELD = "thsn_alternateflightofferedwithin24hour
         UNDER_REVIEW: 642870002,
         INFO_REQUESTED: 642870003,
         APPROVED: 642870004,
-        REJECTED: 642870005
+        REJECTED: 642870008
     };
 
     // Locked in Under Review, Approved and Rejected

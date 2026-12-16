@@ -8,7 +8,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
 {
     public class CancelVoucherPlugin : PluginBase
     {
-        // Table logical name
+        // Voucher table
         private const string VoucherTable = "thsn_voucher";
 
         // Voucher state values
@@ -22,33 +22,59 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
         // Complaint Event Type: Voucher Cancelled
         private const int VoucherCancelledEventType = 642870005;
 
-        // Custom API name and request parameters
-        private const string ApiName = "thsn_CancelVoucherV2";
-        private const string VoucherIdParameter = "VoucherId2";
+        // Custom API configuration
+        private const string ApiName = "thsn_CancelVoucher";
+        private const string VoucherIdParameter = "VoucherId";
         private const string JustificationParameter = "Justification";
+
+        // Security role
+        private const string SupervisorRoleName = "Supervisor";
+
+        // Maximum justification length from TDD
+        private const int MaxJustificationLength = 1000;
 
         protected override void Run(PluginContext ctx)
         {
             try
             {
                 ctx.Tracing.Trace(
-                    "CancelVoucherPlugin V2 started.");
+                    "CancelVoucherPlugin started.");
 
                 // Step 1: Verify Custom API message
-                if (ctx.Context.MessageName != ApiName)
-                {
-                    ctx.Tracing.Trace(
-                        "Different API message. Plugin skipped.");
+                ctx.Tracing.Trace("MessageName = " + ctx.Context.MessageName);
 
+                if (!string.Equals(ctx.Context.MessageName, ApiName, StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Tracing.Trace("Different API message. Plugin skipped.");
                     return;
                 }
 
-                // Step 2: Validate VoucherId2
+                // Step 2: Identify initiating user
+                Guid initiatingUserId =
+                    ctx.Context.InitiatingUserId;
+
+                if (initiatingUserId == Guid.Empty)
+                {
+                    throw new InvalidPluginExecutionException(
+                        "Unable to identify the initiating user.");
+                }
+
+                // Step 3: Validate Supervisor role
+                if (!HasSupervisorRole(ctx, initiatingUserId))
+                {
+                    throw new InvalidPluginExecutionException(
+                        "Only a Supervisor can cancel a voucher.");
+                }
+
+                ctx.Tracing.Trace(
+                    "Supervisor authorization successful.");
+
+                // Step 4: Validate VoucherId
                 if (!ctx.Context.InputParameters.Contains(
                     VoucherIdParameter))
                 {
                     throw new InvalidPluginExecutionException(
-                        "VoucherId2 is required.");
+                        "VoucherId is required.");
                 }
 
                 object voucherParameter =
@@ -57,7 +83,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 if (!(voucherParameter is Guid))
                 {
                     throw new InvalidPluginExecutionException(
-                        "VoucherId2 must be a valid GUID.");
+                        "VoucherId must be a valid GUID.");
                 }
 
                 Guid voucherId = (Guid)voucherParameter;
@@ -65,22 +91,23 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 if (voucherId == Guid.Empty)
                 {
                     throw new InvalidPluginExecutionException(
-                        "VoucherId2 cannot be empty.");
+                        "VoucherId cannot be empty.");
                 }
 
                 ctx.Tracing.Trace(
-                    "VoucherId2 validated successfully.");
+                    "VoucherId validated.");
 
-                // Step 3: Validate cancellation justification
-                string justification = "";
-
-                if (ctx.Context.InputParameters.Contains(
+                // Step 5: Validate justification
+                if (!ctx.Context.InputParameters.Contains(
                     JustificationParameter))
                 {
-                    justification =
-                        ctx.Context.InputParameters[
-                            JustificationParameter]?.ToString();
+                    throw new InvalidPluginExecutionException(
+                        "Cancellation justification is required.");
                 }
+
+                string justification =
+                    ctx.Context.InputParameters[
+                        JustificationParameter] as string;
 
                 if (string.IsNullOrWhiteSpace(justification))
                 {
@@ -90,10 +117,16 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
 
                 justification = justification.Trim();
 
+                if (justification.Length > MaxJustificationLength)
+                {
+                    throw new InvalidPluginExecutionException(
+                        "Cancellation justification cannot exceed 1000 characters.");
+                }
+
                 ctx.Tracing.Trace(
                     "Cancellation justification validated.");
 
-                // Step 4: Retrieve Voucher
+                // Step 6: Retrieve Voucher
                 Entity voucher = ctx.SystemService.Retrieve(
                     VoucherTable,
                     voucherId,
@@ -105,16 +138,10 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                     )
                 );
 
-                if (voucher == null)
-                {
-                    throw new InvalidPluginExecutionException(
-                        "Voucher record not found.");
-                }
-
                 ctx.Tracing.Trace(
                     "Voucher retrieved successfully.");
 
-                // Step 5: Check Voucher state and status
+                // Step 7: Validate Voucher state and status
                 OptionSetValue state =
                     voucher.GetAttributeValue<OptionSetValue>(
                         "statecode");
@@ -123,20 +150,19 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                     voucher.GetAttributeValue<OptionSetValue>(
                         "statuscode");
 
-                // Voucher must be Active and Issued
                 if (state == null ||
                     state.Value != ActiveState ||
                     status == null ||
                     status.Value != IssuedStatus)
                 {
                     throw new InvalidPluginExecutionException(
-                        "Only Issued vouchers can be cancelled.");
+                        "Only active Issued vouchers can be cancelled.");
                 }
 
                 ctx.Tracing.Trace(
                     "Voucher is Active and Issued.");
 
-                // Step 6: Get linked Complaint
+                // Step 8: Retrieve linked Complaint
                 EntityReference complaintRef =
                     voucher.GetAttributeValue<EntityReference>(
                         "thsn_linkedcomplaint");
@@ -145,10 +171,10 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                     complaintRef.Id == Guid.Empty)
                 {
                     throw new InvalidPluginExecutionException(
-                        "Voucher has no linked Complaint.");
+                        "Voucher does not have a linked Complaint.");
                 }
 
-                if (complaintRef.LogicalName != "thsn_complaint")
+                if (complaintRef.LogicalName != "thsn_complaints")
                 {
                     throw new InvalidPluginExecutionException(
                         "Voucher has an invalid Complaint reference.");
@@ -157,45 +183,37 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 ctx.Tracing.Trace(
                     "Linked Complaint validated.");
 
-                // Step 7: Prepare Voucher update
+                // Step 9: Prepare Voucher update
                 Entity updateVoucher =
                     new Entity(VoucherTable, voucherId);
 
-                // IMPORTANT FIX:
-                // Cancelled belongs to the Inactive state.
-
-                // Change Voucher state to Inactive
                 updateVoucher["statecode"] =
                     new OptionSetValue(InactiveState);
 
-                // Change Status Reason to Cancelled
                 updateVoucher["statuscode"] =
                     new OptionSetValue(CancelledStatus);
 
-                // Record the user who cancelled the Voucher
+                // Record the initiating Supervisor
                 updateVoucher["thsn_cancelledby"] =
                     new EntityReference(
                         "systemuser",
-                        ctx.Context.InitiatingUserId);
+                        initiatingUserId);
 
-                // Record cancellation date and time
+                // Record cancellation timestamp
                 updateVoucher["thsn_cancelledon"] =
                     DateTime.UtcNow;
 
-                // Save cancellation justification
+                // Save justification
                 updateVoucher["thsn_cancellationjustification"] =
                     justification;
 
-                // Step 8: Update Voucher
+                // Step 10: Update Voucher
                 ctx.SystemService.Update(updateVoucher);
 
                 ctx.Tracing.Trace(
-                    "Voucher state changed to Inactive.");
+                    "Voucher updated to Cancelled.");
 
-                ctx.Tracing.Trace(
-                    "Voucher status changed to Cancelled.");
-
-                // Step 9: Create Complaint Event
+                // Step 11: Create Complaint Event
                 EventWriter.WriteEvent(
                     ctx.SystemService,
                     complaintRef,
@@ -203,7 +221,7 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                         VoucherCancelledEventType),
                     new EntityReference(
                         "systemuser",
-                        ctx.Context.InitiatingUserId),
+                        initiatingUserId),
                     comments: justification,
                     voucherRef: new EntityReference(
                         VoucherTable,
@@ -211,21 +229,16 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 );
 
                 ctx.Tracing.Trace(
-                    "Voucher cancellation Complaint Event created.");
+                    "Voucher Cancelled Complaint Event created.");
 
-                // Step 10: Set Custom API response
-                ctx.Context.OutputParameters["Success"] = true;
+                // Step 12: Set Custom API response
+                ctx.Context.OutputParameters["SuccessParameter"] = true;
 
-                ctx.Context.OutputParameters["Message"] =
+                ctx.Context.OutputParameters["CancelVoucherMessage"] =
                     "Voucher cancelled successfully.";
 
-                // Return Voucher Number
-                ctx.Context.OutputParameters["VoucherId"] =
-                    voucher.GetAttributeValue<string>(
-                        "thsn_vouchernumber") ?? "";
-
                 ctx.Tracing.Trace(
-                    "CancelVoucherPlugin V2 completed successfully.");
+                    "CancelVoucherPlugin completed successfully.");
             }
             catch (InvalidPluginExecutionException)
             {
@@ -234,7 +247,6 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
             }
             catch (Exception ex)
             {
-                // Trace unexpected errors
                 ctx.Tracing.Trace(
                     "Unexpected error in CancelVoucherPlugin: " +
                     ex.ToString());
@@ -242,6 +254,90 @@ namespace AngryCustomerVoucherRecoveryPlugins.Voucher
                 throw new InvalidPluginExecutionException(
                     "An unexpected error occurred while cancelling the voucher.");
             }
+        }
+
+        // Checks whether the initiating user has the Supervisor role.
+        // Supports roles assigned directly and through a team.
+        private bool HasSupervisorRole(
+            PluginContext ctx,
+            Guid userId)
+        {
+            // Check directly assigned security roles
+            QueryExpression directRoleQuery =
+                new QueryExpression("systemuserroles")
+                {
+                    ColumnSet = new ColumnSet(false)
+                };
+
+            directRoleQuery.Criteria.AddCondition(
+                "systemuserid",
+                ConditionOperator.Equal,
+                userId);
+
+            LinkEntity directRoleLink =
+                directRoleQuery.AddLink(
+                    "role",
+                    "roleid",
+                    "roleid",
+                    JoinOperator.Inner);
+
+            directRoleLink.LinkCriteria.AddCondition(
+                "name",
+                ConditionOperator.Equal,
+                SupervisorRoleName);
+
+            EntityCollection directRoles =
+                ctx.SystemService.RetrieveMultiple(
+                    directRoleQuery);
+
+            if (directRoles.Entities.Count > 0)
+            {
+                return true;
+            }
+
+            // Check security roles assigned through teams
+            QueryExpression teamRoleQuery =
+                new QueryExpression("team")
+                {
+                    ColumnSet = new ColumnSet(false)
+                };
+
+            LinkEntity membershipLink =
+                teamRoleQuery.AddLink(
+                    "teammembership",
+                    "teamid",
+                    "teamid",
+                    JoinOperator.Inner);
+
+            membershipLink.LinkCriteria.AddCondition(
+                "systemuserid",
+                ConditionOperator.Equal,
+                userId);
+
+            LinkEntity teamRolesLink =
+                membershipLink.AddLink(
+                    "teamroles",
+                    "teamid",
+                    "teamid",
+                    JoinOperator.Inner);
+
+            LinkEntity roleLink =
+    teamRolesLink.AddLink(
+        "role",
+        "roleid",
+        "roleid",
+        JoinOperator.Inner);
+
+            roleLink.LinkCriteria.AddCondition(
+                "name",
+                ConditionOperator.Equal,
+                SupervisorRoleName);
+
+            EntityCollection teamRoles =
+                ctx.SystemService.RetrieveMultiple(
+                    teamRoleQuery);
+
+            return teamRoles.Entities.Count > 0;
         }
     }
 }
