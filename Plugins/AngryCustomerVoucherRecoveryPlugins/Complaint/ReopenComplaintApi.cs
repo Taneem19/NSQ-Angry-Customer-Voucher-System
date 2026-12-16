@@ -111,6 +111,8 @@ public sealed class ReopenComplaintApi : PluginBase
                         latestVoucher.LogicalName,
                         latestVoucher.Id);
 
+                cancelVoucher["statecode"] = new OptionSetValue(1); // Inactive
+
                 cancelVoucher["statuscode"] =
                     new OptionSetValue(2);
 
