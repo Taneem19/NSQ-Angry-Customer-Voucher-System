@@ -181,7 +181,7 @@ public sealed class ReopenComplaintApi : PluginBase
 
 
         Guid newVoucherId =
-            service.Create(newVoucher);
+            ctx.SystemService.Create(newVoucher);
 
         //-----------------------------------------------------
         // Event History
@@ -208,7 +208,7 @@ public sealed class ReopenComplaintApi : PluginBase
             : null;
 
         EventWriter.WriteEvent(
-            service,
+            ctx.SystemService,
             complaint.ToEntityReference(),
             new OptionSetValue(642870006), // Reopened (thsn_eventtype)
             new EntityReference("systemuser", context.InitiatingUserId),
