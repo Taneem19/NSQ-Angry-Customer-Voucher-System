@@ -97,6 +97,7 @@
   <ItemGroup>
     <Compile Include="Complaint\ApprovedToClosedEventPlugin.cs" />
     <Compile Include="Complaint\ComplaintDuplicateCheck.cs" />
+    <Compile Include="Complaint\ComplaintOverrideSeverityPlugin.cs" />
     <Compile Include="Complaint\ComplaintSubmitPlugin.cs" />
     <Compile Include="Complaint\ComplaintResubmitPlugin.cs" />
     <Compile Include="Complaint\ComplaintLinker.cs" />
